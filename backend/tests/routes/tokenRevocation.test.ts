@@ -1,3 +1,7 @@
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import * as schema from "../../src/db/schema";
+import { TEST_DATABASE_URL } from "../helpers/testDb";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import jwt from "jsonwebtoken";
 import request from "supertest";
@@ -21,7 +25,8 @@ async function registerAlice(): Promise<string> {
   return (await request(app).post("/api/users").send(alice)).body.token;
 }
 /** Calls a protected route (GET /api/users/me) with the given token. */
-const me = (token: string) => request(app).get("/api/users/me").set("Authorization", `Bearer ${token}`);
+const me = (token: string, target: ReturnType<typeof createApp> = app) =>
+  request(target).get("/api/users/me").set("Authorization", `Bearer ${token}`);
 
 describe("token revocation via tokenVersion", () => {
   it("new tokens carry tokenVersion 0", async () => {
@@ -36,7 +41,7 @@ describe("token revocation via tokenVersion", () => {
   it("an old token is rejected with 403 after the password is changed", async () => {
     const oldToken = await registerAlice();
     const user = (await users.findUserByUsername("alice"))!;
-    await users.updatePasswordHash(user.id, "new-hash");
+    await users.updatePasswordHash(user.id, "new-hash", user.password);
     const res = await me(oldToken);
     expect(res.status).toBe(403);
     expect(res.body.message).toBe("Invalid or expired token");
@@ -47,7 +52,7 @@ describe("token revocation via tokenVersion", () => {
     const user = (await users.findUserByUsername("alice"))!;
     // Make the stored hash a real one so login still works: re-hash through the repository.
     const bcrypt = (await import("bcrypt")).default;
-    await users.updatePasswordHash(user.id, await bcrypt.hash("brand-new-pw", 10));
+    await users.updatePasswordHash(user.id, await bcrypt.hash("brand-new-pw", 10), user.password);
     const login = await request(app).post("/api/sessions").send({ username: "alice", password: "brand-new-pw" });
     expect(jwt.verify(login.body.token, SECRET)).toMatchObject({ tokenVersion: 1 });
     expect((await me(login.body.token)).status).toBe(200);
@@ -69,7 +74,7 @@ describe("token revocation via tokenVersion", () => {
     const user = (await users.findUserByUsername("alice"))!;
     const preChange = jwt.sign({ userId: user.id, username: "alice" }, SECRET);
     expect((await me(preChange)).status).toBe(200);
-    await users.updatePasswordHash(user.id, "new-hash");
+    await users.updatePasswordHash(user.id, "new-hash", user.password);
     expect((await me(preChange)).status).toBe(403);
   });
 
@@ -80,5 +85,26 @@ describe("token revocation via tokenVersion", () => {
     const res = await me(token);
     expect(res.status).toBe(200);
     expect(res.body.user.username).toBe("alicia");
+  });
+});
+
+// Latency: every statement is a network round trip, and /me used to look the user up twice
+// (once in requireAuth, once in the route).
+describe("GET /api/users/me cost", () => {
+  it("uses exactly one SQL statement and returns the user without a password", async () => {
+    const token = await registerAlice();
+    const statements: string[] = [];
+    const client = postgres(TEST_DATABASE_URL);
+    const countingDb = drizzle(client, { schema, logger: { logQuery: (q) => void statements.push(q) } });
+    try {
+      const res = await me(token, createApp({ db: countingDb, secretKey: SECRET }));
+      expect(res.status).toBe(200);
+      expect(res.body.user).toMatchObject({ username: "alice", email: "alice@example.com" });
+      expect(res.body.user).not.toHaveProperty("password");
+      expect(statements.length).toBe(1);
+      expect(statements[0]).not.toMatch(/"password"/i); // the auth lookup does not even load the hash
+    } finally {
+      await client.end();
+    }
   });
 });

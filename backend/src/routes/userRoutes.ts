@@ -29,7 +29,8 @@ const PASSWORD_WINDOW_MS = 15 * 60 * 1000;
 export function createUserRoutes(deps: { auth: AuthService; users: UserRepository; requireAuth: RequestHandler }): Router {
   const router = Router();
 
-  // Counts FAILED attempts only (successes are skipped), per user id rather than per IP: the route is
+  // Counts only wrong-current-password answers (the handler flags them in res.locals; everything else is
+  // treated as "successful" and skipped, so typos in the new password never burn attempts), per user id rather than per IP: the route is
   // behind requireAuth, so we know who is asking, and shared IPs (dorm wifi) must not lock each other out.
   // Built here, so every createApp() call gets its own counters (tests rely on that). In-memory: it resets
   // on restart and is not shared between servers, which is fine for one server; use a shared store (Redis) at scale.
@@ -37,6 +38,7 @@ export function createUserRoutes(deps: { auth: AuthService; users: UserRepositor
     windowMs: PASSWORD_WINDOW_MS,
     limit: PASSWORD_ATTEMPTS,
     skipSuccessfulRequests: true,
+    requestWasSuccessful: (_req, res) => !res.locals.wrongCurrentPassword,
     keyGenerator: (req) => (req as AuthedRequest).user.userId,
     standardHeaders: true,
     legacyHeaders: false,
@@ -86,16 +88,10 @@ export function createUserRoutes(deps: { auth: AuthService; users: UserRepositor
     }
   });
 
-  // Current user (never includes the password hash).
-  router.get("/api/users/me", deps.requireAuth, async (req, res) => {
-    const { userId } = (req as AuthedRequest).user;
-    // requireAuth already checked the user exists; this only covers a delete between the two lookups.
-    const user = await deps.users.findUserById(userId);
-    if (!user) {
-      res.status(404).json({ message: "User not found" });
-      return;
-    }
-    res.json({ user: { id: user.id, username: user.username, email: user.email, createdAt: user.createdAt } });
+  // Current user (never includes the password hash). requireAuth already loaded the row, so no second lookup.
+  router.get("/api/users/me", deps.requireAuth, (req, res) => {
+    const { userId, username, email, createdAt } = (req as AuthedRequest).user;
+    res.json({ user: { id: userId, username, email, createdAt } });
   });
 
   // Change username. The token stays valid (only a password change revokes tokens).
@@ -135,6 +131,7 @@ export function createUserRoutes(deps: { auth: AuthService; users: UserRepositor
       res.json({ message: "Password changed", token });
     } catch (err) {
       if (err instanceof PasswordChangeError) {
+        res.locals.wrongCurrentPassword = err.message === "Current password is incorrect";
         res.status(400).json({ message: err.message });
         return;
       }

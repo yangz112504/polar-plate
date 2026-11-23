@@ -173,6 +173,16 @@ describe("PasswordForm: after Confirm", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Too many attempts. Try again later.");
   });
 
+  it("a 403 (this login was revoked, e.g. by a password change on another device) logs out", async () => {
+    const assign = vi.fn();
+    Object.defineProperty(window, "location", { value: { assign }, configurable: true, writable: true });
+    mockFetch(403, { message: "Invalid or expired token" });
+    const { fillSubmitAndConfirm } = setup();
+    await fillSubmitAndConfirm();
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/login"));
+    expect(localStorage.getItem("authToken")).toBeNull();
+  });
+
   it("shows a generic message when the network fails", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
     const { fillSubmitAndConfirm } = setup();

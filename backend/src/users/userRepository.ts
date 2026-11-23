@@ -1,4 +1,4 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { users } from "../db/schema";
 
@@ -11,6 +11,8 @@ export type User = {
   tokenVersion: number;
   createdAt: Date;
 };
+/** What a request needs to know about its user: everything except the password hash. */
+export type SessionUser = Omit<User, "password">;
 /** `password` is the bcrypt hash, never plaintext. */
 export type NewUser = { username: string; email: string; password: string };
 
@@ -65,6 +67,25 @@ export function createUserRepository(db: Db) {
     },
     /** @returns The user with this id, or null. */
     findUserById: (id: string) => findOne(eq(users.id, id)),
+    /**
+     * Looks a user up for the per-request auth check. Unlike `findUserById` it never loads the password
+     * hash, so the hash cannot leak through a handler that returns `req.user` by mistake.
+     * @returns The user without the hash, or null.
+     */
+    async findSessionUserById(id: string): Promise<SessionUser | null> {
+      const [row] = await db
+        .select({
+          id: users.id,
+          username: users.username,
+          email: users.email,
+          tokenVersion: users.tokenVersion,
+          createdAt: users.createdAt,
+        })
+        .from(users)
+        .where(eq(users.id, id))
+        .limit(1);
+      return row ?? null;
+    },
     /** @returns The user with this username, or null. */
     findUserByUsername: (username: string) => findOne(eq(users.username, username)),
     /** @returns The user with this email (matched case-insensitively), or null. */
@@ -92,13 +113,15 @@ export function createUserRepository(db: Db) {
      * The bump is done in SQL (`token_version + 1`) so two simultaneous changes cannot lose an increment.
      * @param id The user's id.
      * @param passwordHash A bcrypt hash, never plaintext.
-     * @returns The updated user, or null if no such user.
+     * @param expectedHash The hash the caller verified the current password against. The update only
+     *   applies if the stored hash is still this one, so two simultaneous changes cannot both succeed.
+     * @returns The updated user, or null if no such user or the stored hash changed in the meantime.
      */
-    async updatePasswordHash(id: string, passwordHash: string): Promise<User | null> {
+    async updatePasswordHash(id: string, passwordHash: string, expectedHash: string): Promise<User | null> {
       const [row] = await db
         .update(users)
         .set({ password: passwordHash, tokenVersion: sql`${users.tokenVersion} + 1` })
-        .where(eq(users.id, id))
+        .where(and(eq(users.id, id), eq(users.password, expectedHash)))
         .returning();
       return row ?? null;
     },

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { avatarColors, avatarLetter } from "@/lib/avatar";
+import { authFetch } from "@/lib/authFetch";
 
 interface UserBadgeProps {
   /** Called when "Log out" is pressed; the parent decides what logging out does. */
@@ -13,7 +14,7 @@ interface UserBadgeProps {
  * menu (full username, Settings, Log out). This is the "disclosure" pattern: a button with
  * `aria-expanded` that shows or hides a panel, simpler and more robust than a full ARIA menu.
  * The menu closes on Escape (focus goes back to the button), on a click outside, when keyboard focus
- * moves out of it, and when the route changes. Loads the user from GET /api/users/me with the saved
+ * moves out of it, when Settings is clicked, and when the route changes. Loads the user from GET /api/users/me with the saved
  * token; if that fails the circle stays empty but Log out still works, so nobody gets stranded.
  * Side effects: one network request on mount (errors go to the console); document listeners while open.
  */
@@ -27,15 +28,12 @@ function UserBadge({ onLogout }: UserBadgeProps) {
   const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
 
   useEffect(() => {
-    const token = localStorage.getItem("authToken");
-    if (!token) return;
+    if (!localStorage.getItem("authToken")) return;
     // Set on unmount so a late response doesn't update a component that is gone.
     let cancelled = false;
     async function fetchUser() {
       try {
-        const res = await fetch(`${frontEndUrl}/api/users/me`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await authFetch(`${frontEndUrl}/api/users/me`);
         const data = await res.json();
         if (!res.ok) throw new Error(data.message || `HTTP error! status ${res.status}`);
         if (!cancelled) setUser({ id: data.user.id, username: data.user.username });
@@ -123,7 +121,8 @@ function UserBadge({ onLogout }: UserBadgeProps) {
               <p className="break-all font-heading text-base font-semibold">{user.username}</p>
             </div>
           )}
-          <Link href="/profile/settings" className={`${itemClass} mt-1`}>
+          {/* Closes the menu itself: when already on the settings page the pathname does not change, so the route-change rule never fires. */}
+          <Link href="/profile/settings" onClick={() => setOpen(false)} className={`${itemClass} mt-1`}>
             Settings
           </Link>
           <button type="button" onClick={onLogout} className={itemClass}>

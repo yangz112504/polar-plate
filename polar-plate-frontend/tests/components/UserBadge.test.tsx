@@ -187,6 +187,27 @@ describe("UserBadge: the dropdown", () => {
     await waitFor(() => expect(screen.queryByTestId("user-menu")).not.toBeInTheDocument());
   });
 
+  // The pathname does not change when you are already on /profile/settings, so the route-change rule never fires.
+  it("closes when Settings is clicked, even if the route does not change", async () => {
+    mockMe("zai");
+    const user = userEvent.setup();
+    renderBadge();
+    await screen.findByText("Z");
+    await user.click(trigger());
+    await user.click(screen.getByRole("link", { name: "Settings" }));
+    expect(screen.queryByTestId("user-menu")).not.toBeInTheDocument();
+  });
+
+  it("a 403 (revoked token) clears the token and sends the user to /login", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const assign = vi.fn();
+    Object.defineProperty(window, "location", { value: { assign }, configurable: true, writable: true });
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 403, json: async () => ({ message: "Invalid or expired token" }) })));
+    renderBadge();
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("/login"));
+    expect(localStorage.getItem("authToken")).toBeNull();
+  });
+
   it("Log out is still reachable when loading the user failed (nobody gets stranded)", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const fetchFn = mockMe(null);

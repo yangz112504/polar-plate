@@ -137,6 +137,18 @@ describe("PUT /api/users/me/password (change password)", () => {
     expect((await users.findUserByUsername("alice"))!.tokenVersion).toBe(0);
   });
 
+  // Two tabs submitting at once: both would pass the current-password check, but only one change may win,
+  // otherwise the version is bumped twice and the "loser" is told it worked.
+  it("lets only one of two simultaneous changes succeed", async () => {
+    const token = await register(alice);
+    const [a, b] = await Promise.all([
+      changePassword(token, { currentPassword: alice.password, newPassword: "first-new-pw-1" }),
+      changePassword(token, { currentPassword: alice.password, newPassword: "second-new-pw-2" }),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([200, 400]);
+    expect((await users.findUserByUsername("alice"))!.tokenVersion).toBe(1);
+  });
+
   it("returns 400 when the new password equals the current one", async () => {
     const token = await register(alice);
     const res = await changePassword(token, { currentPassword: alice.password, newPassword: alice.password });
@@ -172,6 +184,24 @@ describe("PUT /api/users/me/password (change password)", () => {
       expect((await changePassword(token, { ...good, currentPassword: `wrong-guess-${i}` })).status).toBe(400);
     }
     expect((await changePassword(token, good)).status).toBe(429);
+  });
+
+  // Only wrong-current-password guesses are worth limiting; typos in the new password or the confirm box
+  // are caught before any password is compared, so they must not burn the user's attempts.
+  it("does not count validation failures (a too-short new password) toward the limit", async () => {
+    const token = await register(alice);
+    for (let i = 0; i < 6; i++) {
+      expect((await changePassword(token, { currentPassword: alice.password, newPassword: "short" })).status).toBe(400);
+    }
+    expect((await changePassword(token, good)).status).toBe(200);
+  });
+
+  it("does not count 'new password must be different' toward the limit", async () => {
+    const token = await register(alice);
+    for (let i = 0; i < 6; i++) {
+      await changePassword(token, { currentPassword: alice.password, newPassword: alice.password });
+    }
+    expect((await changePassword(token, good)).status).toBe(200);
   });
 
   it("counts attempts per user, so one user's failures do not lock out another", async () => {

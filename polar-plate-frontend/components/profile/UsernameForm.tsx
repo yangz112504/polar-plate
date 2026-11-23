@@ -5,6 +5,7 @@ import { toast } from "react-toastify";
 import { z } from "zod";
 import ConfirmPrompt from "@/components/profile/ConfirmPrompt";
 import { usernameSchema } from "@/lib/credentialRules";
+import { authFetch } from "@/lib/authFetch";
 
 const schema = z.object({ username: usernameSchema });
 type Values = z.infer<typeof schema>;
@@ -49,9 +50,9 @@ function UsernameForm({ currentUsername, onChanged }: UsernameFormProps) {
     setBusy(true);
     setServerError(null);
     try {
-      const res = await fetch(`${frontEndUrl}/api/users/me`, {
+      const res = await authFetch(`${frontEndUrl}/api/users/me`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${localStorage.getItem("authToken")}` },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username: pending }),
       });
       const data = await res.json();
