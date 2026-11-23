@@ -3,6 +3,7 @@ import { toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import StarFraction from "@/components/StarFraction";
 import { formatScore, nextScore, type LastPress } from "@/lib/starScore";
+import { authFetch } from "@/lib/authFetch";
 
 interface StarRatingProps {
   /** Dining hall name, e.g. "Thorne". */
@@ -41,10 +42,7 @@ function StarRating({ activeTab, meal, day, onSubmitSuccess }: StarRatingProps) 
     let cancelled = false;
     const fetchUserRating = async () => {
       try {
-        const token = localStorage.getItem("authToken");
-        const res = await fetch(`${frontEndUrl}/api/ratings/user?hall=${encodeURIComponent(activeTab)}&meal=${encodeURIComponent(meal)}`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await authFetch(`${frontEndUrl}/api/ratings/user?hall=${encodeURIComponent(activeTab)}&meal=${encodeURIComponent(meal)}`);
         const data = await res.json();
         if (!res.ok) throw new Error(data.message);
         // Show the stars if the user already rated this meal.
@@ -76,10 +74,9 @@ function StarRating({ activeTab, meal, day, onSubmitSuccess }: StarRatingProps) 
       return;
     }
     try {
-      const token = localStorage.getItem("authToken");
-      const res = await fetch(`${frontEndUrl}/api/ratings`, {
+      const res = await authFetch(`${frontEndUrl}/api/ratings`, {
         method: "POST",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ hall: activeTab, meal, rating }),
       });
       const data = await res.json();

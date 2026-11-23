@@ -1,17 +1,26 @@
 import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
-import type { AuthService, TokenPayload } from "../auth/authService";
+import type { AuthService } from "../auth/authService";
 import type { UserRepository } from "../users/userRepository";
 
+/** The user a request belongs to, loaded fresh from the DB by `requireAuth` (never includes the password hash). */
+export type AuthedUser = {
+  userId: string;
+  username: string;
+  email: string;
+  tokenVersion: number;
+  createdAt: Date;
+};
 /** Express request after `requireAuth` has run. */
-export type AuthedRequest = Request & { user: TokenPayload };
+export type AuthedRequest = Request & { user: AuthedUser };
 
 /**
  * Builds middleware that requires a valid `Authorization: Bearer <jwt>` header.
  * Responds 401 if the header is missing and 403 if the token is invalid, expired or revoked.
  * A token is revoked when its user no longer exists or its `tokenVersion` claim differs from the
  * user's row (the version is bumped on password change). This costs one primary-key lookup per request.
- * On success it stores the payload on `req.user`, with `username` taken from the DB so it is never stale.
+ * On success it stores the user on `req.user`, read from the DB so it is never stale; routes like GET /me
+ * reuse it instead of looking the user up a second time.
  * @param auth The auth service used to verify tokens.
  * @param users The user repository used to check the token against the current user row.
  */
@@ -28,13 +37,19 @@ export function createRequireAuth(auth: AuthService, users: UserRepository) {
       res.status(403).json({ message: "Invalid or expired token" });
       return;
     }
-    const user = await users.findUserById(payload.userId);
+    const user = await users.findSessionUserById(payload.userId);
     // `?? 0`: tokens issued before tokenVersion existed keep working until the first password change.
     if (!user || (payload.tokenVersion ?? 0) !== user.tokenVersion) {
       res.status(403).json({ message: "Invalid or expired token" });
       return;
     }
-    (req as AuthedRequest).user = { userId: user.id, username: user.username, tokenVersion: user.tokenVersion };
+    (req as AuthedRequest).user = {
+      userId: user.id,
+      username: user.username,
+      email: user.email,
+      tokenVersion: user.tokenVersion,
+      createdAt: user.createdAt,
+    };
     next();
   };
 }

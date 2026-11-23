@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import StarFraction from "@/components/StarFraction";
+import { authFetch } from "@/lib/authFetch";
 
 /** One row of GET /api/ratings/:hall/:meal/all. */
 interface RatingRow {
@@ -26,10 +27,7 @@ function AllRatings({ hall, meal, refreshKey }: AllRatingsProps) {
     let cancelled = false;
     const fetchRatings = async () => {
       try {
-        const token = localStorage.getItem("authToken");
-        const res = await fetch(`${frontEndUrl}/api/ratings/${encodeURIComponent(hall)}/${encodeURIComponent(meal)}/all`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await authFetch(`${frontEndUrl}/api/ratings/${encodeURIComponent(hall)}/${encodeURIComponent(meal)}/all`);
         const data = await res.json();
         if (!cancelled) {
           if (res.ok) setRatings(data.ratings || []);

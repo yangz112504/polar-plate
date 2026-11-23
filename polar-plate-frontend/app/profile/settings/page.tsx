@@ -9,6 +9,7 @@ import PasswordForm from "@/components/profile/PasswordForm";
 import UsernameForm from "@/components/profile/UsernameForm";
 import UserBadge from "@/components/UserBadge";
 import withAuth from "@/components/withAuth";
+import { authFetch } from "@/lib/authFetch";
 
 /** A titled card, styled like the login card (cream-light panel, thin line border). */
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -35,9 +36,7 @@ function SettingsPage() {
     let cancelled = false;
     async function load() {
       try {
-        const res = await fetch(`${frontEndUrl}/api/users/me`, {
-          headers: { Authorization: `Bearer ${localStorage.getItem("authToken")}` },
-        });
+        const res = await authFetch(`${frontEndUrl}/api/users/me`);
         const data = await res.json();
         if (!res.ok) throw new Error(data.message || `HTTP error! status ${res.status}`);
         if (!cancelled) setUsername(data.user.username);

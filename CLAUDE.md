@@ -37,7 +37,7 @@ themselves system design and how to work well with agentic AI. Understanding mat
 4. If the request is ambiguous or a simpler approach exists, say so before implementing.
 
 ## Design log
-- `SystemDesign.md` (untracked, personal learning notes) records each important design decision: the
+- `SystemDesign.md` (tracked in git; personal learning notes) records each important design decision: the
   options we compared, their trade-offs, what we chose and why. Whenever we make or change a system
   design decision (database, schema, architecture, library, security, testing approach), add or update
   its entry in the same turn. Keep entries short and in plain language; never put secrets in it.

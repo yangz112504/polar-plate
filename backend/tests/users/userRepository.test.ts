@@ -72,12 +72,34 @@ describe("userRepository", () => {
 
   it("updatePasswordHash stores the new hash and bumps tokenVersion each time", async () => {
     const user = await repo.createUser(alice);
-    await repo.updatePasswordHash(user.id, "hash-2");
+    await repo.updatePasswordHash(user.id, "hash-2", alice.password);
     const after1 = (await repo.findUserById(user.id))!;
     expect(after1.password).toBe("hash-2");
     expect(after1.tokenVersion).toBe(1);
-    await repo.updatePasswordHash(user.id, "hash-3");
+    await repo.updatePasswordHash(user.id, "hash-3", "hash-2");
     expect((await repo.findUserById(user.id))!.tokenVersion).toBe(2);
+  });
+
+  // Guard against two simultaneous changes: the update only applies if the stored hash is still the one
+  // the caller checked the current password against.
+  it("updatePasswordHash changes nothing and returns null when the stored hash is not the expected one", async () => {
+    const user = await repo.createUser(alice);
+    expect(await repo.updatePasswordHash(user.id, "hash-2", "some-other-hash")).toBeNull();
+    const after = (await repo.findUserById(user.id))!;
+    expect(after.password).toBe(alice.password);
+    expect(after.tokenVersion).toBe(0);
+  });
+
+  it("findSessionUserById returns what a request needs and never the password hash", async () => {
+    const user = await repo.createUser(alice);
+    const found = (await repo.findSessionUserById(user.id))!;
+    expect(found).toMatchObject({ id: user.id, username: "alice", email: "alice@example.com", tokenVersion: 0 });
+    expect(found.createdAt).toBeInstanceOf(Date);
+    expect(found).not.toHaveProperty("password");
+  });
+
+  it("findSessionUserById returns null for an unknown id", async () => {
+    expect(await repo.findSessionUserById("00000000-0000-0000-0000-000000000000")).toBeNull();
   });
 
   it("treats emails that differ only by case as duplicates", async () => {

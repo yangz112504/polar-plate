@@ -8,6 +8,7 @@ import StarRating from "@/components/StarRating";
 import { formatLongDate, headerTitle } from "@/lib/menuHeader";
 import { parseMenu, type MenuMap } from "@/lib/parseMenu";
 import { useSchedule } from "@/lib/useSchedule";
+import { authFetch } from "@/lib/authFetch";
 
 const HALLS = ["Thorne", "Moulton"];
 /** How long after the last scroll event the section outlines stay visible. */
@@ -84,10 +85,7 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
     if (!meal) return;
     const requestId = ++ratingsRequestId.current;
     try {
-      const token = localStorage.getItem("authToken");
-      const res = await fetch(`${frontEndUrl}/api/ratings/${encodeURIComponent(hall)}/${encodeURIComponent(meal)}`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await authFetch(`${frontEndUrl}/api/ratings/${encodeURIComponent(hall)}/${encodeURIComponent(meal)}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.message);
       // A newer request started while this one was in flight (e.g. the user switched tabs): drop this result.
