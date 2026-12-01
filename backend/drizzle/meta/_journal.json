@@ -22,6 +22,20 @@
       "when": 1794958379555,
       "tag": "0002_new_moon_knight",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795726656800,
+      "tag": "0003_dark_silk_fever",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796094867103,
+      "tag": "0004_clean_morlun",
+      "breakpoints": true
     }
   ]
 }

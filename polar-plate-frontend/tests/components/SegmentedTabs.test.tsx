@@ -78,3 +78,32 @@ describe("SegmentedTabs", () => {
     expect(screen.queryAllByRole("tab")).toHaveLength(0);
   });
 });
+
+describe("SegmentedTabs: folder variant (hall tabs in the brick header)", () => {
+  /** Renders the folder-style hall tabs and returns the selected and the other tab. */
+  function renderFolder() {
+    render(<SegmentedTabs variant="folder" label="Dining hall" options={["Thorne", "Moulton"]} value="Thorne" onChange={vi.fn()} />);
+    return { selected: screen.getByRole("tab", { name: "Thorne" }), other: screen.getByRole("tab", { name: "Moulton" }) };
+  }
+
+  // Look checks are class-based because happy-dom has no real styling. Requirement: the unselected tab
+  // must not be bare text on the brick; it gets its own faint cream fill (translucent, ~15%), while the
+  // selected tab stays solid cream and joins the page below.
+  it("gives the selected hall a solid cream tab", () => {
+    const { selected } = renderFolder();
+    expect(selected).toHaveClass("bg-cream");
+  });
+
+  it("gives the other hall its own translucent cream tab instead of bare text on the brick", () => {
+    const { other } = renderFolder();
+    expect(other).toHaveClass("bg-cream/15");
+    expect(other).not.toHaveClass("bg-cream");
+    expect(other).toHaveClass("rounded-t-[14px]"); // same folder shape as the selected tab
+  });
+
+  it("swaps the looks when the other hall is selected", () => {
+    render(<SegmentedTabs variant="folder" label="Dining hall" options={["Thorne", "Moulton"]} value="Moulton" onChange={vi.fn()} />);
+    expect(screen.getByRole("tab", { name: "Moulton" })).toHaveClass("bg-cream");
+    expect(screen.getByRole("tab", { name: "Thorne" })).toHaveClass("bg-cream/15");
+  });
+});

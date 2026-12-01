@@ -1,6 +1,6 @@
-import { desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { ratings, users } from "../db/schema";
+import { favorites, meals, ratings, users, type MenuCategory } from "../db/schema";
 
 /** Thrown when a score isn't 0.5–5.0 in 0.5 steps. */
 export class InvalidScoreError extends Error {
@@ -15,12 +15,83 @@ function isValidScore(score: number): boolean {
   return score >= 0.5 && score <= 5 && Number.isInteger(score * 2);
 }
 
+/** How to order, and which slice of, a user's rating history. */
+export type HistoryOptions = { sort: "newest" | "oldest" | "highest" | "lowest"; limit: number; offset: number };
+
+/** One row of a user's rating history. */
+export type HistoryEntry = {
+  mealId: string;
+  serviceDate: string;
+  hall: string;
+  mealType: string;
+  items: MenuCategory[] | null;
+  score: number;
+  ratedAt: Date;
+  isFavorite: boolean;
+};
+
 /**
  * Builds the rating data-access object.
  * @param db Drizzle handle (injected).
  */
 export function createRatingRepository(db: Db) {
   return {
+    /**
+     * Lists one user's ratings with the meal they were for and whether each is a favorite.
+     * Always scoped to `userId`. Runs two statements (the page, and the full count) at the same time.
+     * Favorites come first (in slot order), then the rest in the chosen order; ties are broken by meal day
+     * then rating time, so pages stay stable.
+     * @param opts.sort "newest" or "oldest" (by meal day), "highest" or "lowest" score.
+     * @param opts.limit Page size. @param opts.offset Rows to skip.
+     * @returns The page of entries (score as a number) and `total`, the user's full rating count.
+     */
+    async listUserHistory(userId: string, opts: HistoryOptions): Promise<{ entries: HistoryEntry[]; total: number }> {
+      // Favorites always come first (by slot; ascending puts the NULLs of non-favorites last), so they
+      // show on page 1 only. Then the chosen sort, with ties broken by meal day then rating time.
+      const order = [
+        asc(favorites.slot),
+        ...{
+          newest: [desc(meals.serviceDate), desc(ratings.updatedAt)],
+          oldest: [asc(meals.serviceDate), asc(ratings.updatedAt)],
+          highest: [desc(ratings.score), desc(meals.serviceDate), desc(ratings.updatedAt)],
+          lowest: [asc(ratings.score), desc(meals.serviceDate), desc(ratings.updatedAt)],
+        }[opts.sort],
+      ];
+      const [rows, [{ total }]] = await Promise.all([
+        db
+          .select({
+            mealId: meals.id,
+            serviceDate: meals.serviceDate,
+            hall: meals.hall,
+            mealType: meals.mealType,
+            items: meals.items,
+            score: ratings.score,
+            ratedAt: ratings.updatedAt,
+            slot: favorites.slot,
+          })
+          .from(ratings)
+          .innerJoin(meals, eq(ratings.mealId, meals.id))
+          .leftJoin(favorites, and(eq(favorites.mealId, ratings.mealId), eq(favorites.userId, userId)))
+          .where(eq(ratings.userId, userId))
+          .orderBy(...order)
+          .limit(opts.limit)
+          .offset(opts.offset),
+        db.select({ total: sql<number>`count(*)::int` }).from(ratings).where(eq(ratings.userId, userId)),
+      ]);
+      return {
+        entries: rows.map((r) => ({
+          mealId: r.mealId,
+          serviceDate: r.serviceDate,
+          hall: r.hall,
+          mealType: r.mealType,
+          items: r.items,
+          score: Number(r.score),
+          ratedAt: r.ratedAt,
+          isFavorite: r.slot !== null,
+        })),
+        total,
+      };
+    },
     /**
      * Saves the user's rating for a meal and returns the meal's new average and count, all in ONE SQL
      * statement (one database round trip). Chosen for speed over readability; see SystemDesign.md #27.
@@ -91,6 +162,26 @@ export function createRatingRepository(db: Db) {
       const row = rows[0];
       return { mealId: row.meal_id, created: row.created, average: Number(row.average), count: Number(row.count) };
     },
+    /**
+     * Deletes the user's rating for a meal and, in the same statement, their favorite for it (a favorite
+     * only makes sense for a rated meal). The meal's average and count change because they are computed
+     * from the ratings table. Only ever touches this user's rows.
+     * @param userId The logged-in user (from the token, never from the request).
+     * @param mealId The meal whose rating to delete.
+     * @returns true if a rating was deleted, false if the user had no rating for that meal.
+     */
+    async deleteRating(userId: string, mealId: string): Promise<boolean> {
+      const rows = await db.execute<{ deleted: boolean }>(sql`
+        WITH f AS (
+          DELETE FROM favorites WHERE user_id = ${userId}::uuid AND meal_id = ${mealId}::uuid
+        ),
+        r AS (
+          DELETE FROM ratings WHERE user_id = ${userId}::uuid AND meal_id = ${mealId}::uuid RETURNING 1
+        )
+        SELECT EXISTS (SELECT 1 FROM r) AS deleted
+      `);
+      return rows[0].deleted;
+    },
     /** @returns The user's score as a number, or null if they haven't rated. */
     async findUserRating(userId: string, mealId: string): Promise<number | null> {
       const rows = await db
@@ -107,15 +198,20 @@ export function createRatingRepository(db: Db) {
         .where(eq(ratings.mealId, mealId));
       return { average: row.average === null ? null : Number(row.average), count: row.count };
     },
-    /** @returns Each rating's id, rater username and score, highest score first. */
-    async listRatingsForMeal(mealId: string): Promise<{ id: string; username: string; score: number }[]> {
+    /**
+     * Lists everyone's rating for one meal, for the "All ratings" list.
+     * @param mealId The meal.
+     * @returns Each rating's id, rater id and username, and score, highest score first. The rater id is
+     *          for the route to compare with the caller; it is not meant to be sent to the browser.
+     */
+    async listRatingsForMeal(mealId: string): Promise<{ id: string; userId: string; username: string; score: number }[]> {
       const rows = await db
-        .select({ id: ratings.id, username: users.username, score: ratings.score })
+        .select({ id: ratings.id, userId: ratings.userId, username: users.username, score: ratings.score })
         .from(ratings)
         .innerJoin(users, eq(ratings.userId, users.id))
         .where(eq(ratings.mealId, mealId))
         .orderBy(desc(ratings.score));
-      return rows.map((r) => ({ id: r.id, username: r.username, score: Number(r.score) }));
+      return rows.map((r) => ({ id: r.id, userId: r.userId, username: r.username, score: Number(r.score) }));
     },
   };
 }

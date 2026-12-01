@@ -4,10 +4,12 @@ import helmet from "helmet";
 import { createAuthService } from "./auth/authService";
 import type { Db } from "./db/client";
 import type { MenuService } from "./menus/menuService";
+import { createFavoriteRepository } from "./favorites/favoriteRepository";
 import { createMenuRoutes } from "./menus/menuRoutes";
 import { createMealRepository } from "./meals/mealRepository";
 import { createRatingRepository } from "./ratings/ratingRepository";
 import { createRequireAuth } from "./routes/authMiddleware";
+import { createHistoryRoutes } from "./routes/historyRoutes";
 import { createRatingRoutes } from "./routes/ratingRoutes";
 import { createUserRoutes } from "./routes/userRoutes";
 import { createUserRepository } from "./users/userRepository";
@@ -32,6 +34,7 @@ export function createApp(deps: AppDeps): Express {
   const users = createUserRepository(deps.db);
   const meals = createMealRepository(deps.db);
   const ratings = createRatingRepository(deps.db);
+  const favorites = createFavoriteRepository(deps.db);
   const auth = createAuthService(users, deps.secretKey);
   const requireAuth = createRequireAuth(auth, users);
   const now = deps.now ?? (() => new Date());
@@ -48,6 +51,7 @@ export function createApp(deps: AppDeps): Express {
     res.status(200).send("OK");
   });
   app.use(createUserRoutes({ auth, users, requireAuth }));
+  app.use(createHistoryRoutes({ ratings, favorites, requireAuth }));
   app.use(createRatingRoutes({ ratings, meals, requireAuth, now }));
 
   // Express 5 forwards errors thrown in async handlers here. Log details server-side,

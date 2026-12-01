@@ -15,6 +15,7 @@
   --color-ink: #231F20;
   --color-ink-soft: #5A5148;
   --color-line: #D9CDB6;
+  --color-gold: #F2B705; /* the favorite pin's star; see SystemDesign.md #34 */
   --font-heading: var(--font-fraunces), Georgia, serif;
   --font-sans: var(--font-public-sans), system-ui, sans-serif;
 }

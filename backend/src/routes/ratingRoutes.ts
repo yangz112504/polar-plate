@@ -4,13 +4,14 @@ import { dayKey } from "../lib/dayKey";
 import type { MealRepository } from "../meals/mealRepository";
 import { getSchedule } from "../menus/schedule";
 import { InvalidScoreError, type RatingRepository } from "../ratings/ratingRepository";
-import type { AuthedRequest } from "./authMiddleware";
+import { callerId, type AuthedRequest } from "./authMiddleware";
 
 // Allow-lists: without them any string would create a `meals` row (e.g. "Snack").
 const hall = z.enum(["Thorne", "Moulton"]);
 const meal = z.enum(["Breakfast", "Brunch", "Lunch", "Dinner"]);
 // The date is deliberately absent: the server decides the day (dayKey), never the client.
 const mealKey = z.object({ hall, meal });
+const mealIdParam = z.object({ mealId: z.uuid() });
 const rateBody = mealKey.extend({ rating: z.number() });
 
 /** What a client sees for a bad score; says what is allowed instead of a generic "invalid input". */
@@ -81,6 +82,21 @@ export function createRatingRoutes(deps: {
     }
   });
 
+  // Delete the caller's own rating for any meal (used by the history menu). Also removes their favorite.
+  router.delete("/api/ratings/:mealId", async (req, res) => {
+    const params = mealIdParam.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ message: "Invalid meal id" });
+      return;
+    }
+    const deleted = await deps.ratings.deleteRating(callerId(req), params.data.mealId);
+    if (!deleted) {
+      res.status(404).json({ message: "You have not rated this meal" });
+      return;
+    }
+    res.json({ mealId: params.data.mealId, deleted: true });
+  });
+
   // The caller's own rating. Declared before the /:hall/:meal routes for clarity.
   router.get("/api/ratings/user", async (req, res) => {
     const query = mealKey.safeParse(req.query);
@@ -93,7 +109,8 @@ export function createRatingRoutes(deps: {
     res.json({ userRating });
   });
 
-  // Everyone's ratings for today's meal, highest first, in the old response shape.
+  // Everyone's ratings for today's meal, highest first, in the old response shape plus isMine (the
+  // caller's own row, so the page can tag it "You"). User ids stay on the server.
   router.get("/api/ratings/:hall/:meal/all", async (req, res) => {
     const params = mealKey.safeParse(req.params);
     if (!params.success) {
@@ -102,7 +119,10 @@ export function createRatingRoutes(deps: {
     }
     const found = await deps.meals.findMeal(dayKey(deps.now()), params.data.hall, params.data.meal);
     const rows = found ? await deps.ratings.listRatingsForMeal(found.id) : [];
-    res.json({ ratings: rows.map((r) => ({ _id: r.id, rating: r.score, user: { username: r.username } })) });
+    const me = callerId(req);
+    res.json({
+      ratings: rows.map((r) => ({ _id: r.id, rating: r.score, user: { username: r.username }, isMine: r.userId === me })),
+    });
   });
 
   // Average and count for today's meal.

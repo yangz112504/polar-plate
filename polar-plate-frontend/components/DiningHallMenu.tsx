@@ -6,6 +6,7 @@ import PolarBearMark from "@/components/PolarBearMark";
 import SegmentedTabs from "@/components/SegmentedTabs";
 import StarRating from "@/components/StarRating";
 import { formatLongDate, headerTitle } from "@/lib/menuHeader";
+import { mainDishes } from "@/lib/mainDishes";
 import { parseMenu, type MenuMap } from "@/lib/parseMenu";
 import { useSchedule } from "@/lib/useSchedule";
 import { authFetch } from "@/lib/authFetch";
@@ -23,8 +24,12 @@ interface DiningHallMenuProps {
 
 /**
  * The dashboard's main view. Owns which hall and meal are selected. The header, tab rows, average
- * and "Your rating" stay fixed on screen; only the menu sections (and the ratings list below them)
- * scroll, so on a phone the controls never move out from under the thumb.
+ * and "Your rating" stay fixed on screen; only the menu and the ratings list scroll, so on a
+ * phone the controls never move out from under the thumb. On desktop the (wide) left column holds the
+ * title and everyone's ratings, the right column the menu with "Your rating" under it; on a phone a
+ * "Menu | Ratings" switch shows one at a time. The menu opens on the main dishes only (what students
+ * look for) with a button for the full menu, as on the history page.
+ * (Both are always in the page and CSS hides one below 1024px, so the ratings are fetched only once.)
  */
 function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
   const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
@@ -38,6 +43,10 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
   const [ratingsFailed, setRatingsFailed] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const [scrolling, setScrolling] = useState(false);
+  // Below 1024px only one of the menu / the ratings list is on screen; from 1024px both always are.
+  const [phoneView, setPhoneView] = useState<"menu" | "ratings">("menu");
+  // Whether the full menu (not just the main dishes) is open. Reset whenever the hall or meal changes.
+  const [showFullMenu, setShowFullMenu] = useState(false);
   const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   // Counts ratings requests so a slow, older response can't overwrite a newer one.
   const ratingsRequestId = useRef(0);
@@ -51,6 +60,10 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
 
   const meal = schedule ? (pickedMeal && schedule.meals.includes(pickedMeal) ? pickedMeal : schedule.defaultMeal) : null;
   const day = schedule?.date;
+
+  useEffect(() => {
+    setShowFullMenu(false);
+  }, [hall, meal]);
 
   // Reload the menu when the meal (or the day) changes.
   useEffect(() => {
@@ -131,17 +144,21 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
   }
 
   const sections = menuMap[hall];
+  const mains = mainDishes(sections);
+  // A hall with no "Main Course" category just shows its full menu, with no toggle.
+  const mainsOnly = mains.length > 0 && !showFullMenu;
+  const ratingsLabel = `Ratings (${votes})`;
 
   return (
     // h-dvh = the visible phone height (excludes the browser bars). On a very short window the
     // content area keeps a minimum height (440px) and the whole page scrolls instead of clipping. Layout copied from the
-    // "1 Hubbard" canvas boards: one column on phones; from 1024px a left column (title, average,
-    // your rating) beside the scrolling menu.
+    // "5E" canvas board: one column on phones; from 1024px a wide left column (title, average, all
+    // ratings) beside a narrower right column (the scrolling menu, then your rating).
     <div className="flex h-dvh flex-col overflow-y-auto bg-cream">
       {/* Brick header: app name, log out, hall tabs */}
       <header className="relative flex-none bg-brick px-5 pt-4 text-cream lg:px-12 lg:pt-[18px]">
         <BrickPattern />
-        <div className="relative mx-auto flex max-w-[1120px] flex-col gap-3.5 lg:gap-4">
+        <div className="relative flex flex-col gap-3.5 lg:gap-4">
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-2.5 lg:gap-3">
               <PolarBearMark className="h-9 w-9 lg:h-11 lg:w-11" />
@@ -157,13 +174,13 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
 
       {/* Meal tabs */}
       <div className="flex-none border-b border-line">
-        <div className="mx-auto max-w-[1120px] px-5 py-3.5 lg:px-12">
+        <div className="px-5 py-3.5 lg:px-12">
           <SegmentedTabs label="Meal" options={schedule.meals} value={meal} onChange={setPickedMeal} />
         </div>
       </div>
 
       {/* Phone: title / menu / your rating stacked. Desktop: title and rating left, menu right. */}
-      <div className="mx-auto grid min-h-[440px] w-full max-w-[1216px] flex-1 grid-rows-[auto_minmax(0,1fr)_auto] lg:grid-cols-[380px_minmax(0,1fr)] lg:gap-12 lg:px-12">
+      <div className="grid min-h-[440px] w-full flex-1 grid-rows-[auto_auto_minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:gap-x-12 lg:px-12">
         <div className="border-b border-line px-5 pb-3 pt-[18px] lg:col-start-1 lg:row-start-1 lg:border-b-0 lg:px-0 lg:pb-0 lg:pt-6">
           <p className="text-[13px] font-semibold uppercase tracking-[0.12em] text-brick lg:text-sm">
             {formatLongDate(schedule.date)}
@@ -174,42 +191,87 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
           <AverageRating average={average} totalVotes={votes} failed={ratingsFailed} />
         </div>
 
-        {/* The only part that scrolls. tabIndex lets keyboard users scroll it with the arrow keys. */}
+        {/* Phone only: pick the menu or the ratings list (desktop shows both). */}
+        <div className="px-5 pb-1 pt-2.5 lg:hidden">
+          <SegmentedTabs
+            label="View"
+            options={["Menu", ratingsLabel]}
+            value={phoneView === "menu" ? "Menu" : ratingsLabel}
+            onChange={(option) => setPhoneView(option === "Menu" ? "menu" : "ratings")}
+          />
+        </div>
+
+        {/* Scrolls on its own. tabIndex lets keyboard users scroll it with the arrow keys. */}
         <div
           role="region"
           aria-label="Menu sections"
           tabIndex={0}
           data-scrolling={scrolling}
           onScroll={handleScroll}
-          className="grid content-start gap-3 overflow-y-auto px-3.5 pb-6 pt-3.5
-                     lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:grid-cols-2 lg:gap-6 lg:border-l lg:border-line lg:p-6"
+          className={`row-start-3 grid content-start gap-3 overflow-y-auto px-3.5 pb-6 pt-3.5
+                      lg:col-start-2 lg:row-span-3 lg:row-start-1 lg:gap-4 lg:border-l lg:border-line lg:p-6
+                      ${phoneView === "ratings" ? "max-lg:hidden" : ""}`}
         >
           {menuLoading ? (
-            <p className="col-span-full py-6 text-center text-ink-soft">Fetching menu...</p>
+            <p className="py-6 text-center text-ink-soft">Fetching menu...</p>
           ) : sections.length === 0 ? (
             // Shown whether Bowdoin has no menu or the fetch failed (the console says which).
-            <p className="col-span-full py-6 text-center text-ink-soft">No menu found</p>
+            <p className="py-6 text-center text-ink-soft">No menu found</p>
           ) : (
-            sections.map(({ category, items }, index) => (
-              // The index is part of the key because two stations can share a name.
-              <section key={`${category}-${index}`} className="menu-section rounded-xl px-2 py-2.5 lg:rounded-[14px] lg:px-4 lg:py-3.5">
-                <h2 className="mb-1.5 border-b-2 border-ink pb-1 text-xl font-semibold lg:mb-2 lg:pb-[5px] lg:text-[22px]">
-                  {category}
-                </h2>
-                <ul className="text-base leading-[1.7] lg:text-[17px] lg:leading-[1.75]">
-                  {items.map((item, i) => <li key={i}>{item}</li>)}
-                </ul>
-              </section>
-            ))
+            <>
+              {mains.length > 0 && (
+                <div className="flex items-center justify-between gap-3 px-2 lg:px-0">
+                  <p className="text-[13px] font-semibold uppercase tracking-[0.12em] text-ink-soft">
+                    {mainsOnly ? "Today's main dishes" : "Full menu"}
+                  </p>
+                  <button
+                    type="button"
+                    aria-expanded={showFullMenu}
+                    onClick={() => setShowFullMenu((v) => !v)}
+                    className="min-h-11 rounded-full border border-ink px-4 text-[15px] font-medium"
+                  >
+                    {showFullMenu ? "Show main dishes only" : "View full menu"}
+                  </button>
+                </div>
+              )}
+              {mainsOnly ? (
+                <div className="space-y-1.5 px-2 py-1 lg:px-0">
+                  {mains.map((dish, i) => (
+                    <p key={i} data-testid="main-dish" className="flex items-center gap-2.5 font-heading text-lg font-semibold leading-[1.9] text-ink">
+                      <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rotate-45 bg-brick" />
+                      {dish}
+                    </p>
+                  ))}
+                </div>
+              ) : (
+                sections.map(({ category, items }, index) => (
+                  // The index is part of the key because two stations can share a name.
+                  <section key={`${category}-${index}`} className="menu-section rounded-xl px-2 py-2.5 lg:rounded-[14px] lg:px-4 lg:py-3.5">
+                    <h2 className="mb-1.5 border-b-2 border-ink pb-1 text-xl font-semibold lg:mb-2 lg:pb-[5px] lg:text-[22px]">
+                      {category}
+                    </h2>
+                    <ul className="text-base leading-[1.7] lg:text-[17px] lg:leading-[1.75]">
+                      {items.map((item, i) => <li key={i}>{item}</li>)}
+                    </ul>
+                  </section>
+                ))
+              )}
+            </>
           )}
-          <div className="col-span-full">
-            <AllRatings hall={hall} meal={meal} refreshKey={refreshKey} />
-          </div>
+        </div>
+
+        {/* Everyone's ratings: wide left column on desktop (under the title), its own phone view otherwise. */}
+        <div
+          data-testid="ratings-panel"
+          className={`row-start-3 mb-6 mt-4 min-h-0 overflow-y-auto px-3.5 lg:col-start-1 lg:row-[3/5] lg:mb-6 lg:px-0
+                      ${phoneView === "menu" ? "max-lg:hidden" : ""}`}
+        >
+          <AllRatings hall={hall} meal={meal} refreshKey={refreshKey} />
         </div>
 
         {/* Fixed: your rating */}
         <footer className="bg-panel px-5 pb-[18px] pt-3.5 shadow-[0_-6px_12px_-8px_rgba(35,31,32,0.35)]
-                           lg:col-start-1 lg:row-start-3 lg:mb-6 lg:rounded-2xl lg:p-4 lg:shadow-none">
+                           row-start-4 lg:col-start-2 lg:mb-6 lg:mt-4 lg:rounded-2xl lg:p-4 lg:shadow-none">
           <StarRating activeTab={hall} meal={meal} day={day} onSubmitSuccess={handleSubmitSuccess} />
         </footer>
       </div>
