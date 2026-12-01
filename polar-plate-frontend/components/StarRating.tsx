@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { toast } from "react-toastify";
 import "react-toastify/dist/ReactToastify.css";
 import StarFraction from "@/components/StarFraction";
+import StarBurst, { prefersReducedMotion } from "@/components/StarBurst";
 import { formatScore, nextScore, type LastPress } from "@/lib/starScore";
 import { authFetch } from "@/lib/authFetch";
 
@@ -30,6 +31,9 @@ function StarRating({ activeTab, meal, day, onSubmitSuccess }: StarRatingProps) 
   const [hover, setHover] = useState<number | null>(null);
   // Remembers the last press for double-click timing; not set by a rating loaded from the server.
   const [lastPress, setLastPress] = useState<LastPress | null>(null);
+  // 0 = no burst on screen. Each successful save bumps it; used as the burst's `key` so a quick second
+  // save restarts the animation instead of being ignored.
+  const [burst, setBurst] = useState(0);
   const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
 
   useEffect(() => {
@@ -67,7 +71,10 @@ function StarRating({ activeTab, meal, day, onSubmitSuccess }: StarRatingProps) 
     setHover(null);
   };
 
-  /** Sends the chosen score to the server; toasts the outcome. */
+  /**
+   * Sends the chosen score to the server and toasts the outcome. Only after the server confirms the save,
+   * plays the star burst on the Submit button (skipped when the user asked for reduced motion).
+   */
   const handleSubmit = async () => {
     if (rating <= 0) {
       toast.error("Please select a rating before submitting.");
@@ -83,6 +90,7 @@ function StarRating({ activeTab, meal, day, onSubmitSuccess }: StarRatingProps) 
       if (!res.ok) throw new Error(data.message || "Failed to submit rating.");
 
       toast.success(data.updated ? "Rating updated!" : "Successfully rated!");
+      if (!prefersReducedMotion()) setBurst((b) => b + 1);
       if (onSubmitSuccess) onSubmitSuccess();
     } catch (err) {
       toast.error("Error submitting rating: " + (err instanceof Error ? err.message : String(err)));
@@ -133,10 +141,12 @@ function StarRating({ activeTab, meal, day, onSubmitSuccess }: StarRatingProps) 
         <button
           type="button"
           onClick={handleSubmit}
-          className="min-h-11 min-w-0 flex-1 cursor-pointer rounded-[10px] bg-brick px-3 font-semibold text-cream transition-colors
+          className="relative min-h-11 min-w-0 flex-1 cursor-pointer rounded-[10px] bg-brick px-3 font-semibold text-cream transition-colors
                      hover:bg-brick-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brick lg:min-h-12 lg:flex-none"
         >
           Submit Rating
+          {/* `relative` on the button makes the stars fly out from its center. */}
+          {burst > 0 && <StarBurst key={burst} onDone={() => setBurst(0)} />}
         </button>
       </div>
 

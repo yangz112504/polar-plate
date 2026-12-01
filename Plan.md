@@ -151,6 +151,7 @@ Defaults chosen but **not yet confirmed** with the owner (confirm when Step 0 st
 | 4 | ✅ **Design system + dashboard redesign, mobile-first** (design for a 375px phone first, then widen; Bowdoin tokens, typography, buttons; use the `frontend-design` plugin) | Comes before new pages, so they're built in the new style |
 | 5 | ✅ **Profile basics**: username, password change, letter avatar, dropdown; auth fixes (#7) (no bio, no uploads) | Gives history, favorites and friends a home |
 | 6 | ✅ (needs browser check) **Rating history → favorites → pin to profile** | Ratings ⋈ meals; first "my data" view |
+| 6.5 | ✅ **Rating animations** (polish): breakdown always visible, bars slide when counts change, red star burst on submit (`SystemDesign.md` #35) | Small frontend-only polish before the next big step |
 | 7 | **Stats on the main dashboard** (everyone's): today's B/L/D side by side; most rated, least rated, lowest rated meal of the week | Aggregations that grow out of history |
 | 8 | **Streaks** | Distinct rating days per user via `dayKey` |
 | 9 | **Comments per meal**: each comment shows the user, their profile picture (avatar, from Step 5), the text and when it was posted | Attach to the meal identity; moderation and rate limits. Needs Step 5's avatars first; Step 4 only keeps room for it in the layout |
