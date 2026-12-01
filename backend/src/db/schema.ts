@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
-  check, date, integer, jsonb, numeric, pgTable, text, timestamp, unique, uuid,
+  check, date, integer, jsonb, numeric, pgTable, smallint, text, timestamp, unique, uuid,
 } from "drizzle-orm/pg-core";
 
 /** One row = one account. */
@@ -46,5 +46,26 @@ export const ratings = pgTable(
   (t) => [
     unique().on(t.userId, t.mealId),
     check("score_range_half_steps", sql`${t.score} >= 0.5 AND ${t.score} <= 5.0 AND (${t.score} * 2) = floor(${t.score} * 2)`),
+  ],
+).enableRLS();
+
+/**
+ * One row = one meal a user pinned as a favorite. A user can only favorite a meal they rated (checked
+ * when adding), and has at most 3 favorites: `slot` is 1-3 and each slot is used once per user.
+ */
+export const favorites = pgTable(
+  "favorites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id),
+    mealId: uuid("meal_id").notNull().references(() => meals.id),
+    slot: smallint("slot").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique().on(t.userId, t.mealId),
+    // The database itself caps favorites at 3 per user, even if two requests race.
+    unique("favorites_user_slot_unique").on(t.userId, t.slot),
+    check("favorites_slot_range", sql`${t.slot} >= 1 AND ${t.slot} <= 3`),
   ],
 ).enableRLS();

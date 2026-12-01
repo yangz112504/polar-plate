@@ -227,3 +227,14 @@ describe("UserBadge: the dropdown", () => {
     expect(trigger()).toHaveClass("min-h-11", "min-w-11");
   });
 });
+
+describe("UserBadge: History link", () => {
+  it("links to the history page from the menu", async () => {
+    mockMe("zai");
+    const user = userEvent.setup();
+    renderBadge();
+    await screen.findByText("Z");
+    await user.click(trigger());
+    expect(screen.getByRole("link", { name: /^history$/i })).toHaveAttribute("href", "/profile/history");
+  });
+});

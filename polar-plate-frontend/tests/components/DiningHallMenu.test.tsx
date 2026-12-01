@@ -20,6 +20,15 @@ const menus: Record<string, unknown> = {
   },
   Lunch: { Thorne: [{ category: "Soups", items: ["Tomato bisque"] }], Moulton: [] },
   Brunch: { Thorne: [{ category: "Brunch Bar", items: ["Waffles"] }], Moulton: [] },
+  // The only fixture with a "Main Course": the menu shows just its dishes until "View full menu".
+  Dinner: {
+    Thorne: [
+      { category: "Soup", items: ["Tomato Basil"] },
+      { category: "Main Course", items: ["Veggie Burger", "Baked Ziti"] },
+      { category: "Desserts", items: ["Apple Crisp"] },
+    ],
+    Moulton: [],
+  },
 };
 
 /** Mocks every endpoint the dashboard menu calls; returns the fetch mock so tests can inspect URLs. */
@@ -227,5 +236,190 @@ describe("when something fails or the names are unusual", () => {
     const region = await screen.findByRole("region", { name: "Menu sections" });
     expect(await within(region).findAllByRole("heading", { name: "Grill" })).toHaveLength(2);
     expect(errorSpy.mock.calls.some((c) => String(c[0]).includes("same key"))).toBe(false);
+  });
+});
+
+describe("All ratings placement (desktop: left column; phone: Menu | Ratings switch)", () => {
+  const panel = () => screen.getByTestId("ratings-panel");
+
+  it("keeps All ratings out of the scrolling menu region", async () => {
+    mockApi();
+    render(<DiningHallMenu />);
+    await screen.findByRole("heading", { level: 1 });
+    expect(menuRegion()).not.toContainElement(within(panel()).getByRole("heading", { name: "All ratings" }));
+    expect(within(menuRegion()).queryByText("All ratings")).not.toBeInTheDocument();
+  });
+
+  it("has a Menu / Ratings switch with the vote count, opening on Menu", async () => {
+    mockApi();
+    render(<DiningHallMenu />);
+    await screen.findByRole("heading", { level: 1 });
+    const view = screen.getByRole("tablist", { name: "View" });
+    // The vote count arrives with the ratings request, a moment after the page itself renders.
+    await waitFor(() => expect(within(view).getByRole("tab", { name: "Ratings (37)" })).toBeInTheDocument());
+    const tabs = within(view).getAllByRole("tab");
+    expect(tabs.map((t) => t.textContent)).toEqual(["Menu", "Ratings (37)"]);
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("on a phone, shows the menu and hides the ratings until 'Ratings' is picked (and back)", async () => {
+    mockApi();
+    render(<DiningHallMenu />);
+    await screen.findByRole("heading", { level: 1 });
+    // max-lg:hidden = hidden below the 1024px breakpoint only; on desktop both are always shown.
+    expect(panel()).toHaveClass("max-lg:hidden");
+    expect(menuRegion()).not.toHaveClass("max-lg:hidden");
+
+    await userEvent.click(screen.getByRole("tab", { name: /^ratings/i }));
+    expect(panel()).not.toHaveClass("max-lg:hidden");
+    expect(menuRegion()).toHaveClass("max-lg:hidden");
+    expect(screen.getByRole("tab", { name: /^ratings/i })).toHaveAttribute("aria-selected", "true");
+
+    await userEvent.click(screen.getByRole("tab", { name: "Menu" }));
+    expect(panel()).toHaveClass("max-lg:hidden");
+    expect(menuRegion()).not.toHaveClass("max-lg:hidden");
+  });
+
+  // Regression: `lg:gap-12` also put 48px between every grid ROW (4 rows = 144px), squeezing the ratings
+  // panel to almost nothing on a normal laptop window. Only the column gap is wanted.
+  it("spaces only the columns on desktop, so the row gaps cannot squeeze the ratings panel", async () => {
+    mockApi();
+    render(<DiningHallMenu />);
+    await screen.findByRole("heading", { level: 1 });
+    const grid = menuRegion().parentElement!;
+    expect(grid).toHaveClass("lg:gap-x-12");
+    expect(grid).not.toHaveClass("lg:gap-12");
+  });
+
+  // Regression: the card had a top margin INSIDE the scrolling panel, so the scroll bar started above the
+  // card. The spacing must be outside the scroller (margin on the panel) so the bar hugs the card.
+  it("puts the spacing outside the scrolling ratings panel, so its scroll bar lines up with the card", async () => {
+    mockApi();
+    render(<DiningHallMenu />);
+    await screen.findByRole("heading", { level: 1 });
+    expect(panel()).toHaveClass("mt-4", "overflow-y-auto");
+    expect(panel()).not.toHaveClass("pb-6");
+    expect(panel()).not.toHaveClass("lg:pb-4");
+    const card = within(panel()).getByRole("heading", { name: "All ratings" }).closest("section")!;
+    expect(card).not.toHaveClass("mt-4");
+  });
+
+  it("never hides the ratings on desktop: the panel has no unconditional 'hidden' class", async () => {
+    mockApi();
+    render(<DiningHallMenu />);
+    await screen.findByRole("heading", { level: 1 });
+    expect(panel()).not.toHaveClass("hidden");
+    expect(menuRegion()).not.toHaveClass("hidden");
+  });
+
+  it("loads the ratings list once, not once per layout", async () => {
+    const fetchMock = mockApi();
+    render(<DiningHallMenu />);
+    await screen.findByRole("heading", { level: 1 });
+    await waitFor(() => expect(screen.getByText("No ratings yet.")).toBeInTheDocument());
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith("/all"))).toHaveLength(1);
+  });
+
+  // Layout "5E" (ratings first): the left column is wide and holds the title and All ratings; the menu
+  // and "Your rating" share the narrower right column.
+  it("gives the ratings the wide left column and puts 'Your rating' under the menu on the right", async () => {
+    mockApi();
+    render(<DiningHallMenu />);
+    await screen.findByRole("heading", { level: 1 });
+    const grid = menuRegion().parentElement!;
+    expect(grid).toHaveClass("lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]");
+    // Rows 3-4 written as one explicit range. Regression: `lg:row-span-2` compiles to
+    // `grid-row: span 2 / span 2`, which wiped out `row-start-3`, so the browser placed the panel in rows
+    // 2-3 and left the bottom of the left column empty (the card was short and scrolled).
+    expect(panel()).toHaveClass("lg:col-start-1", "lg:row-[3/5]");
+    expect(panel()).not.toHaveClass("lg:row-span-2");
+    expect(menuRegion()).toHaveClass("lg:col-start-2", "lg:row-span-3");
+    const footer = screen.getByText("Your rating").closest("footer")!;
+    expect(footer).toHaveClass("lg:col-start-2");
+    expect(panel()).not.toContainElement(screen.getByText("Your rating"));
+    expect(menuRegion()).not.toContainElement(screen.getByText("Your rating"));
+  });
+});
+
+describe("desktop sizing (owner's browser check of layout 5E)", () => {
+  // Bug: "Your rating" sat flush against the bottom of the scrolling menu, so the two looked overlapped.
+  it("leaves a gap between the menu and 'Your rating'", async () => {
+    mockApi();
+    render(<DiningHallMenu />);
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.getByText("Your rating").closest("footer")).toHaveClass("lg:mt-4");
+  });
+
+  // Bug: a 1216px cap left wide screens mostly empty and squeezed All ratings. The page now uses the full
+  // width; the header, the meal tabs and the content all drop their caps so their edges still line up.
+  it("uses the full window width: no max-width cap on the header, the meal tabs or the content", async () => {
+    mockApi();
+    render(<DiningHallMenu />);
+    await screen.findByRole("heading", { level: 1 });
+    const capped = (el: Element) => [...el.classList].some((c) => c.startsWith("max-w-"));
+    expect(capped(menuRegion().parentElement!)).toBe(false);
+    expect(capped(screen.getByRole("tablist", { name: "Meal" }).parentElement!)).toBe(false);
+    expect(capped(screen.getByRole("tablist", { name: "Dining hall" }).parentElement!.parentElement!)).toBe(false);
+  });
+
+  // Bug: the All ratings card was only as tall as its rows, so it did not reach the bottom of the page.
+  it("stretches the All ratings card to the full height of its panel", async () => {
+    mockApi();
+    render(<DiningHallMenu />);
+    await screen.findByRole("heading", { level: 1 });
+    const card = within(screen.getByTestId("ratings-panel")).getByRole("heading", { name: "All ratings" }).closest("section")!;
+    expect(card).toHaveClass("min-h-full");
+  });
+});
+
+describe("main dishes first, full menu on request", () => {
+  /** Opens the Dinner tab, the one fixture menu that has a Main Course. */
+  async function openDinner() {
+    mockApi();
+    render(<DiningHallMenu />);
+    await screen.findByRole("heading", { level: 1 });
+    await userEvent.click(screen.getByRole("tab", { name: "Dinner" }));
+  }
+
+  it("shows only the main dishes at first, under 'Today's main dishes'", async () => {
+    await openDinner();
+    const region = menuRegion();
+    expect(await within(region).findByText("Today's main dishes")).toBeInTheDocument();
+    expect(within(region).getAllByTestId("main-dish").map((d) => d.textContent)).toEqual(["Veggie Burger", "Baked Ziti"]);
+    expect(within(region).queryByText("Tomato Basil")).not.toBeInTheDocument();
+    expect(within(region).queryByText("Apple Crisp")).not.toBeInTheDocument();
+  });
+
+  it("'View full menu' shows every section, and 'Show main dishes only' goes back", async () => {
+    await openDinner();
+    await userEvent.click(await screen.findByRole("button", { name: "View full menu" }));
+    const region = menuRegion();
+    expect(within(region).getByRole("heading", { name: "Soup" })).toBeInTheDocument();
+    expect(within(region).getByRole("heading", { name: "Main Course" })).toBeInTheDocument();
+    expect(within(region).getByText("Apple Crisp")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Show main dishes only" })).toHaveAttribute("aria-expanded", "true");
+
+    await userEvent.click(screen.getByRole("button", { name: "Show main dishes only" }));
+    expect(within(region).queryByText("Apple Crisp")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "View full menu" })).toHaveAttribute("aria-expanded", "false");
+  });
+
+  it("shows the full menu with no toggle when the meal has no Main Course", async () => {
+    mockApi();
+    render(<DiningHallMenu />);
+    await screen.findByRole("heading", { level: 1 });
+    // Breakfast (the default meal) has "Hot Entrées" and "Bakery" only.
+    expect(await within(menuRegion()).findByRole("heading", { name: "Hot Entrées" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "View full menu" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Today's main dishes")).not.toBeInTheDocument();
+  });
+
+  it("goes back to main dishes only when another meal is picked", async () => {
+    await openDinner();
+    await userEvent.click(await screen.findByRole("button", { name: "View full menu" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Lunch" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Dinner" }));
+    expect(await within(menuRegion()).findByText("Today's main dishes")).toBeInTheDocument();
+    expect(within(menuRegion()).queryByText("Apple Crisp")).not.toBeInTheDocument();
   });
 });

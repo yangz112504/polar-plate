@@ -241,15 +241,33 @@ describe("GET /api/ratings/user", () => {
 });
 
 describe("GET /api/ratings/:hall/:meal/all (all of today's ratings)", () => {
-  it("lists ratings highest first with _id, rating and user.username", async () => {
+  // isMine lets the page tag the caller's own rating ("You") without ever sending user ids.
+  it("lists ratings highest first with _id, rating, user.username and isMine", async () => {
     await rate(aliceToken, { ...meal, rating: 2 });
     await rate(bobToken, { ...meal, rating: 5 });
     const res = await get(aliceToken, "/api/ratings/Thorne/Lunch/all");
     expect(res.status).toBe(200);
     expect(res.body.ratings).toEqual([
-      { _id: expect.any(String), rating: 5, user: { username: "bob" } },
-      { _id: expect.any(String), rating: 2, user: { username: "alice" } },
+      { _id: expect.any(String), rating: 5, user: { username: "bob" }, isMine: false },
+      { _id: expect.any(String), rating: 2, user: { username: "alice" }, isMine: true },
     ]);
+  });
+
+  it("marks only the caller's own rating as isMine", async () => {
+    await rate(aliceToken, { ...meal, rating: 2 });
+    await rate(bobToken, { ...meal, rating: 5 });
+    const res = await get(bobToken, "/api/ratings/Thorne/Lunch/all");
+    expect(res.body.ratings.map((r: { user: { username: string }; isMine: boolean }) => [r.user.username, r.isMine])).toEqual([
+      ["bob", true],
+      ["alice", false],
+    ]);
+  });
+
+  it("never sends user ids", async () => {
+    await rate(aliceToken, { ...meal, rating: 2 });
+    const [row] = (await get(aliceToken, "/api/ratings/Thorne/Lunch/all")).body.ratings;
+    expect(Object.keys(row).sort()).toEqual(["_id", "isMine", "rating", "user"]);
+    expect(Object.keys(row.user)).toEqual(["username"]);
   });
 
   it("never exposes passwords or emails", async () => {

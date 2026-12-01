@@ -15,6 +15,15 @@ export type AuthedUser = {
 export type AuthedRequest = Request & { user: AuthedUser };
 
 /**
+ * Reads the logged-in user's id, which `requireAuth` put on the request. Goes through `unknown`
+ * because routes with `:params` have a narrower request type than `AuthedRequest`.
+ * @param req The Express request of a route behind `requireAuth`.
+ */
+export function callerId(req: object): string {
+  return (req as unknown as AuthedRequest).user.userId;
+}
+
+/**
  * Builds middleware that requires a valid `Authorization: Bearer <jwt>` header.
  * Responds 401 if the header is missing and 403 if the token is invalid, expired or revoked.
  * A token is revoked when its user no longer exists or its `tokenVersion` claim differs from the

@@ -11,7 +11,7 @@ interface SegmentedTabsProps {
   onChange: (option: string) => void;
   /**
    * "pill" (default): separate rounded pills, the selected one dark. "folder": folder-style tabs
-   * for use inside the brick header, the selected one is cream and joins the page below.
+   * for use inside the brick header, the selected one is solid cream and joins the page below; the others get a faint cream fill so they read as tabs, not floating text.
    */
   variant?: "pill" | "folder";
 }
@@ -46,12 +46,12 @@ function SegmentedTabs({ label, options, value, onChange, variant = "pill" }: Se
         const selected = option === value;
         const look = folder
           ? `min-h-12 flex-1 rounded-t-[14px] text-base lg:min-h-[50px] lg:text-[17px] focus-visible:outline-cream
-             ${selected ? "bg-cream font-semibold text-brick" : "font-medium text-cream"}`
+             ${selected ? "bg-cream font-semibold text-brick" : "bg-cream/15 font-medium text-cream hover:bg-cream/25"}`
           : `min-h-11 rounded-full px-[18px] text-[15px] lg:px-[22px] focus-visible:outline-brick
              ${selected ? "bg-ink font-semibold text-cream" : "border border-ink font-medium text-ink"}`;
         return (
           <button
-            key={option}
+            key={i} // by position, not label: a label that changes (e.g. a vote count) must not remount the button mid-click
             ref={(el) => { refs.current[i] = el; }}
             type="button"
             role="tab"

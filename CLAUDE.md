@@ -54,6 +54,12 @@ themselves system design and how to work well with agentic AI. Understanding mat
 - If no test setup exists yet for the area being changed, propose one as part of the plan first.
 - Say exactly which tests were run and their results when reporting a change as done.
 
+## Reporting changes
+- When telling the owner what you changed, be very explicit about **where** and **what**: for every
+  edit, name the file and the function/section (with `file_path:line_number`), and say what was added,
+  removed, or modified there. Group by file. Prefer a short per-file list (file → location → change)
+  over a prose summary, so the owner can open each spot and see it.
+
 ## Code expectations
 - Every function gets a normal-length docstring (TSDoc/JSDoc): what it does, params, return value,
   and notable side effects or errors. Not a one-liner, not an essay.

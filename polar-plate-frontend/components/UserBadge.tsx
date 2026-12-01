@@ -125,6 +125,9 @@ function UserBadge({ onLogout }: UserBadgeProps) {
           <Link href="/profile/settings" onClick={() => setOpen(false)} className={`${itemClass} mt-1`}>
             Settings
           </Link>
+          <Link href="/profile/history" onClick={() => setOpen(false)} className={itemClass}>
+            History
+          </Link>
           <button type="button" onClick={onLogout} className={itemClass}>
             Log out
           </button>

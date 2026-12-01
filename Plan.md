@@ -3,7 +3,7 @@
 > Read `CLAUDE.md` first: plan together, tests first (TDD), get the owner's agreement before implementing.
 
 ## Status (as of 2026-11-17)
-**Steps 0-4 are done and committed on branch `step0-foundations`, pushed to origin.** No PR yet.
+**Steps 0-5 are done and committed on branch `step0-foundations`, pushed to origin.** No PR yet.
 
 - **Step 0 (foundations):** TypeScript + Vitest + Drizzle on Supabase Postgres (RLS on), repositories,
   `dayKey()`, auth service, zod-validated routes via `createApp()`, `server.js` retired. 120 Mongo users
@@ -66,7 +66,10 @@ avatar = first-letter circle with a color hashed from the user id. Slices, each 
    (`lib/avatar.ts`), shared `lib/credentialRules.ts` (also used by the register form). Both forms confirm before saving (inline `ConfirmPrompt`). Frontend: 140 passing, typecheck and lint clean.
    Owner checked the page and dropdown in a browser (looks good). Before deploying: run `cd backend && npm run db:migrate` against Supabase (migration 0002 is already applied to the dev DB).
    Known gap (DON'T FIX here): after a password change in one tab, other tabs keep a revoked token until reload (`withAuth` only checks expiry).
-Then `/code-review` and `/security-review`. Where stats live: everyone's stats (most/least rated, lowest rated meal of the week) go on the MAIN
+**Step 6 (history, favorites = pinned meals max 3, delete rating, main-dishes preview): DONE and committed 2026-12-01; owner checked it in a browser (`SystemDesign.md` #32, #33, #34). Next: Step 7.**
+Backend: `favorites` table (migrations 0003 + 0004, both applied to Supabase 2026-11-30), `favoriteRepository` (`add` returns ok / not_rated / full, `remove`), `ratingRepository.listUserHistory` (favorites first) and `deleteRating`, routes `GET /api/users/me/history`, `PUT|DELETE /api/favorites/:mealId` (4th = 409), `DELETE /api/ratings/:mealId`. Frontend: `/profile/history` page, `components/profile/RatingHistory.tsx` (3-dot menu per row), `lib/parseHistory.ts`, `lib/mainDishes.ts`, "History" link in the account dropdown.
+Dashboard redesign in the same step (#34): ratings-first layout "5E" (wide left column with All ratings + star breakdown, menu opens on main dishes, full window width), rating cards style A1 with a "You" tag (`isMine` from the server, no ids sent).
+Tests: backend 321 passing, frontend 220 passing, both typechecks and frontend lint clean. `/security-review`: nothing found. `/code-review`: fixed the per-row busy state and missing docstrings; owner chose NOT to fix (DON'T FIX): History page steps back a page when every row on it is malformed, no message when a reload fails, a huge `offset` gives 500, a rare false "full" after 3 lost slot races, migration 0004 would fail on a 0003 DB holding favorites (not the case anywhere). Where stats live: everyone's stats (most/least rated, lowest rated meal of the week) go on the MAIN
 dashboard in Step 7; personal stats and history go in the profile (Steps 6 and 8).
 Comments (Step 9) are NOT part of Step 4. Unrelated leftover (DON'T FIX here): backend unused deps (and `clsx` / `tailwind-merge` in the frontend now that `lib/utils.js` is gone).
 
@@ -146,8 +149,8 @@ Defaults chosen but **not yet confirmed** with the owner (confirm when Step 0 st
 | 2 | ✅ **Meal tabs + default tab by time**; weekend Brunch/Dinner; ratings use the server day + upsert | First thing that uses stored menus; correct rating data |
 | 3 | ✅ **Half-star ratings** (0.5–5.0, step 0.5; validated by the server and the DB) | Finishes the core rating experience |
 | 4 | ✅ **Design system + dashboard redesign, mobile-first** (design for a 375px phone first, then widen; Bowdoin tokens, typography, buttons; use the `frontend-design` plugin) | Comes before new pages, so they're built in the new style |
-| 5 | **Profile basics**: username, password change, letter avatar, dropdown; auth fixes (#7) (no bio, no uploads) | Gives history, favorites and friends a home |
-| 6 | **Rating history → favorites → pin to profile** | Ratings ⋈ meals; first "my data" view |
+| 5 | ✅ **Profile basics**: username, password change, letter avatar, dropdown; auth fixes (#7) (no bio, no uploads) | Gives history, favorites and friends a home |
+| 6 | ✅ (needs browser check) **Rating history → favorites → pin to profile** | Ratings ⋈ meals; first "my data" view |
 | 7 | **Stats on the main dashboard** (everyone's): today's B/L/D side by side; most rated, least rated, lowest rated meal of the week | Aggregations that grow out of history |
 | 8 | **Streaks** | Distinct rating days per user via `dayKey` |
 | 9 | **Comments per meal**: each comment shows the user, their profile picture (avatar, from Step 5), the text and when it was posted | Attach to the meal identity; moderation and rate limits. Needs Step 5's avatars first; Step 4 only keeps room for it in the layout |

@@ -43,13 +43,13 @@ describe("ratingRepository reads", () => {
     expect(await repo.getMealStats(mealId)).toEqual({ average: 3.5, count: 2 });
   });
 
-  it("listRatingsForMeal returns id, username and score, highest first", async () => {
+  it("listRatingsForMeal returns id, rater id, username and score, highest first", async () => {
     const bob = await users.createUser({ username: "bob", email: "b@example.com", password: "h" });
     await rateFixture(userId, 2);
     await rateFixture(bob.id, 5);
     expect(await repo.listRatingsForMeal(mealId)).toEqual([
-      { id: expect.any(String), username: "bob", score: 5 },
-      { id: expect.any(String), username: "alice", score: 2 },
+      { id: expect.any(String), userId: bob.id, username: "bob", score: 5 },
+      { id: expect.any(String), userId, username: "alice", score: 2 },
     ]);
   });
 });
