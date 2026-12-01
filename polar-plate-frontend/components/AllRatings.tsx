@@ -49,37 +49,40 @@ function StarRow({ score }: { score: number }) {
 
 /**
  * Lists everyone's score for today's meal, highest first, under a bar chart of how many ratings each star
- * score got. Loads on mount and whenever its props change.
+ * score got. The chart is always shown (all zeros when nobody has rated) and its bars slide to new values.
+ * Loads on mount and whenever its props change.
  */
 function AllRatings({ hall, meal, refreshKey }: AllRatingsProps) {
   const [ratings, setRatings] = useState<RatingRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Which hall/meal `ratings` belongs to. While it differs from the current one, the bars keep the old
+  // numbers (so they can slide to the new ones) but the list below says "Loading" instead of showing the
+  // wrong hall's names. A refresh of the same hall/meal keeps everything on screen: no flicker after submit.
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const current = `${hall}/${meal}`;
   const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
 
   useEffect(() => {
     // Ignore a response for a hall/meal the user has already left.
     let cancelled = false;
+    const key = `${hall}/${meal}`;
     const fetchRatings = async () => {
+      let next: RatingRow[] = [];
       try {
         const res = await authFetch(`${frontEndUrl}/api/ratings/${encodeURIComponent(hall)}/${encodeURIComponent(meal)}/all`);
         const data = await res.json();
-        if (!cancelled) {
-          if (res.ok) setRatings(data.ratings || []);
-          else console.error(data.message);
-        }
+        if (res.ok) next = data.ratings || [];
+        else console.error(data.message);
       } catch (err) {
         console.error("Error fetching all ratings:", err);
-      } finally {
-        if (!cancelled) setLoading(false);
+      }
+      // On failure `next` stays empty, so a failed request can't leave the previous hall's ratings on screen.
+      if (!cancelled) {
+        setRatings(next);
+        setLoadedFor(key);
       }
     };
 
-    if (hall && meal) {
-      // Clear first so a failed request can't leave the previous hall's ratings on screen.
-      setRatings([]);
-      setLoading(true);
-      fetchRatings();
-    }
+    if (hall && meal) fetchRatings();
     return () => {
       cancelled = true;
     };
@@ -88,54 +91,58 @@ function AllRatings({ hall, meal, refreshKey }: AllRatingsProps) {
   return (
     <section className="min-h-full rounded-md border border-line bg-cream-light p-3">
       <h2 className="mb-2 border-b border-line pb-1 text-xl font-semibold text-brick">All ratings</h2>
-      {loading ? (
+      <div className="mb-2 space-y-1.5 border-b border-line pb-3">
+        {breakdown(ratings).map(({ stars, count }) => (
+          <div key={stars} data-testid="breakdown-row" className="flex items-center gap-2.5 text-[13px] text-ink-soft">
+            <span className="w-5 text-right">{stars}★</span>
+            <span aria-hidden="true" className="h-2 flex-1 overflow-hidden rounded-full bg-panel">
+              {/* The width transition makes a bar grow left to right when it gains ratings and shrink back
+                  when it loses them. It only works because this element stays mounted between loads. */}
+              <span
+                data-testid="breakdown-bar"
+                className="block h-full bg-brick transition-[width] duration-700 ease-out"
+                style={{ width: `${ratings.length ? (count / ratings.length) * 100 : 0}%` }}
+              />
+            </span>
+            <span className="w-6">{count}</span>
+          </div>
+        ))}
+      </div>
+      {loadedFor !== current ? (
         <p className="py-2 text-center text-ink-soft">Loading ratings...</p>
       ) : ratings.length === 0 ? (
         <p className="py-2 text-center text-ink-soft">No ratings yet.</p>
       ) : (
-        <>
-          <div className="mb-2 space-y-1.5 border-b border-line pb-3">
-            {breakdown(ratings).map(({ stars, count }) => (
-              <div key={stars} data-testid="breakdown-row" className="flex items-center gap-2.5 text-[13px] text-ink-soft">
-                <span className="w-5 text-right">{stars}★</span>
-                <span aria-hidden="true" className="h-2 flex-1 overflow-hidden rounded-full bg-panel">
-                  <span className="block h-full bg-brick" style={{ width: `${(count / ratings.length) * 100}%` }} />
+        <ul className="grid gap-2.5 lg:grid-cols-2 lg:gap-x-3.5">
+          {[...ratings] // copy first: sort() would otherwise mutate state
+            .sort((a, b) => b.rating - a.rating)
+            .map((r) => (
+              // Style A1: a card per rating with a letter avatar, the name (+ "You"), then stars and the number.
+              <li key={r._id} className="flex items-center gap-2.5 rounded-xl border border-line bg-white px-3 py-2.5 shadow-[0_1px_2px_rgba(35,31,32,0.08)]">
+                <span
+                  data-testid="avatar"
+                  aria-hidden="true"
+                  className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-panel font-heading text-lg font-semibold text-brick-dark"
+                >
+                  {avatarLetter(r.user?.username) || "?"}
                 </span>
-                <span className="w-6">{count}</span>
-              </div>
+                <span className="flex min-w-0 flex-col gap-0.5">
+                  <span className="flex items-center gap-1.5">
+                    <span className="truncate font-semibold text-ink">{r.user?.username || "Anonymous"}</span>
+                    {r.isMine && (
+                      <span className="rounded-full bg-brick px-1.5 py-px text-[11px] font-semibold uppercase tracking-[0.08em] text-cream">
+                        You
+                      </span>
+                    )}
+                  </span>
+                  <span className="flex items-center gap-1.5">
+                    <StarRow score={r.rating} />
+                    <span className="text-sm font-semibold text-brick">{r.rating}</span>
+                  </span>
+                </span>
+              </li>
             ))}
-          </div>
-          <ul className="grid gap-2.5 lg:grid-cols-2 lg:gap-x-3.5">
-            {[...ratings] // copy first: sort() would otherwise mutate state
-              .sort((a, b) => b.rating - a.rating)
-              .map((r) => (
-                // Style A1: a card per rating with a letter avatar, the name (+ "You"), then stars and the number.
-                <li key={r._id} className="flex items-center gap-2.5 rounded-xl border border-line bg-white px-3 py-2.5 shadow-[0_1px_2px_rgba(35,31,32,0.08)]">
-                  <span
-                    data-testid="avatar"
-                    aria-hidden="true"
-                    className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-panel font-heading text-lg font-semibold text-brick-dark"
-                  >
-                    {avatarLetter(r.user?.username) || "?"}
-                  </span>
-                  <span className="flex min-w-0 flex-col gap-0.5">
-                    <span className="flex items-center gap-1.5">
-                      <span className="truncate font-semibold text-ink">{r.user?.username || "Anonymous"}</span>
-                      {r.isMine && (
-                        <span className="rounded-full bg-brick px-1.5 py-px text-[11px] font-semibold uppercase tracking-[0.08em] text-cream">
-                          You
-                        </span>
-                      )}
-                    </span>
-                    <span className="flex items-center gap-1.5">
-                      <StarRow score={r.rating} />
-                      <span className="text-sm font-semibold text-brick">{r.rating}</span>
-                    </span>
-                  </span>
-                </li>
-              ))}
-          </ul>
-        </>
+        </ul>
       )}
     </section>
   );

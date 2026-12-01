@@ -75,12 +75,15 @@ describe("AllRatings", () => {
     expect(rows.map((r) => r.textContent)).toEqual(["5★3", "4★1", "3★1", "2★0", "1★0"]);
   });
 
-  it("has no breakdown when nobody has rated yet", async () => {
+  // Step 6.5 (SystemDesign.md #35): the breakdown always stays up, all zeros, with "No ratings yet." under it.
+  it("keeps an all-zero breakdown when nobody has rated yet", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     mockApi();
     render(<AllRatings hall="Nowhere" meal="Lunch" refreshKey={0} />);
     await screen.findByText("No ratings yet.");
-    expect(screen.queryByTestId("breakdown-row")).not.toBeInTheDocument();
+    const rows = screen.getAllByTestId("breakdown-row");
+    expect(rows.map((r) => r.textContent)).toEqual(["5★0", "4★0", "3★0", "2★0", "1★0"]);
+    for (const bar of screen.getAllByTestId("breakdown-bar")) expect(bar.style.width).toBe("0%");
   });
 
   it("lays the names out in two columns on wide screens", async () => {
