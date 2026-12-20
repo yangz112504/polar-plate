@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import AllRatings from "@/components/AllRatings";
+import DashboardStats from "@/components/stats/DashboardStats";
 import BrickPattern from "@/components/BrickPattern";
 import AverageRating from "@/components/AverageRating";
 import PolarBearMark from "@/components/PolarBearMark";
@@ -12,6 +13,8 @@ import { useSchedule } from "@/lib/useSchedule";
 import { authFetch } from "@/lib/authFetch";
 
 const HALLS = ["Thorne", "Moulton"];
+/** The two dashboard tabs in the brick header (Step 7). */
+const PAGE_TABS = ["Menu", "Campus stats"];
 /** How long after the last scroll event the section outlines stay visible. */
 const SCROLL_QUIET_MS = 1000;
 
@@ -30,6 +33,8 @@ interface DiningHallMenuProps {
  * "Menu | Ratings" switch shows one at a time. The menu opens on the main dishes only (what students
  * look for) with a button for the full menu, as on the history page.
  * (Both are always in the page and CSS hides one below 1024px, so the ratings are fetched only once.)
+ * A "Menu | Campus stats" switch in the header swaps everything under it for the campus stats (both halls,
+ * every meal, so the hall tabs hide too). The hall and meal picks live here, so they survive the switch.
  */
 function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
   const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
@@ -45,6 +50,9 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
   const [scrolling, setScrolling] = useState(false);
   // Below 1024px only one of the menu / the ratings list is on screen; from 1024px both always are.
   const [phoneView, setPhoneView] = useState<"menu" | "ratings">("menu");
+  // Which header tab is open. "stats" unmounts the menu view, and leaving stats unmounts DashboardStats,
+  // so each visit to Campus stats fetches fresh numbers.
+  const [page, setPage] = useState<"menu" | "stats">("menu");
   // Whether the full menu (not just the main dishes) is open. Reset whenever the hall or meal changes.
   const [showFullMenu, setShowFullMenu] = useState(false);
   const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -158,7 +166,8 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
       {/* Brick header: app name, log out, hall tabs */}
       <header className="relative flex-none bg-brick px-5 pt-4 text-cream lg:px-12 lg:pt-[18px]">
         <BrickPattern />
-        <div className="relative flex flex-col gap-3.5 lg:gap-4">
+        {/* In stats the hall tabs (which sit flush on the page edge) are gone, so the header needs its own bottom padding. */}
+        <div className={`relative flex flex-col gap-3.5 lg:gap-4 ${page === "stats" ? "pb-4 lg:pb-5" : ""}`}>
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-2.5 lg:gap-3">
               <PolarBearMark className="h-9 w-9 lg:h-11 lg:w-11" />
@@ -166,11 +175,25 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
             </span>
             {headerRight}
           </div>
-          <div className="lg:w-[360px]">
-            <SegmentedTabs variant="folder" label="Dining hall" options={HALLS} value={hall} onChange={setHall} />
-          </div>
+          <SegmentedTabs
+            variant="light"
+            label="Dashboard"
+            options={PAGE_TABS}
+            value={page === "menu" ? "Menu" : "Campus stats"}
+            onChange={(option) => setPage(option === "Menu" ? "menu" : "stats")}
+          />
+          {page === "menu" && (
+            <div className="lg:w-[360px]">
+              <SegmentedTabs variant="folder" label="Dining hall" options={HALLS} value={hall} onChange={setHall} />
+            </div>
+          )}
         </div>
       </header>
+
+      {page === "stats" ? (
+        <DashboardStats />
+      ) : (
+      <>
 
       {/* Meal tabs */}
       <div className="flex-none border-b border-line">
@@ -275,6 +298,8 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
           <StarRating activeTab={hall} meal={meal} day={day} onSubmitSuccess={handleSubmitSuccess} />
         </footer>
       </div>
+      </>
+      )}
     </div>
   );
 }

@@ -11,7 +11,9 @@ import { createRatingRepository } from "./ratings/ratingRepository";
 import { createRequireAuth } from "./routes/authMiddleware";
 import { createHistoryRoutes } from "./routes/historyRoutes";
 import { createRatingRoutes } from "./routes/ratingRoutes";
+import { createStatsRoutes } from "./routes/statsRoutes";
 import { createUserRoutes } from "./routes/userRoutes";
+import { createStatsRepository } from "./stats/statsRepository";
 import { createUserRepository } from "./users/userRepository";
 
 /** Dependencies the app needs; injected so tests can use a test DB and a fake secret. */
@@ -35,6 +37,7 @@ export function createApp(deps: AppDeps): Express {
   const meals = createMealRepository(deps.db);
   const ratings = createRatingRepository(deps.db);
   const favorites = createFavoriteRepository(deps.db);
+  const stats = createStatsRepository(deps.db);
   const auth = createAuthService(users, deps.secretKey);
   const requireAuth = createRequireAuth(auth, users);
   const now = deps.now ?? (() => new Date());
@@ -53,6 +56,7 @@ export function createApp(deps: AppDeps): Express {
   app.use(createUserRoutes({ auth, users, requireAuth }));
   app.use(createHistoryRoutes({ ratings, favorites, requireAuth }));
   app.use(createRatingRoutes({ ratings, meals, requireAuth, now }));
+  app.use(createStatsRoutes({ stats, requireAuth, now }));
 
   // Express 5 forwards errors thrown in async handlers here. Log details server-side,
   // but never leak them to the client.

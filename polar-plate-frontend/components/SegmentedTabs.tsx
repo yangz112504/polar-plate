@@ -12,8 +12,9 @@ interface SegmentedTabsProps {
   /**
    * "pill" (default): separate rounded pills, the selected one dark. "folder": folder-style tabs
    * for use inside the brick header, the selected one is solid cream and joins the page below; the others get a faint cream fill so they read as tabs, not floating text.
+   * "light": pills for a dark (brick) background: the selected one solid cream, the others cream-outlined.
    */
-  variant?: "pill" | "folder";
+  variant?: "pill" | "folder" | "light";
 }
 
 /**
@@ -40,6 +41,11 @@ function SegmentedTabs({ label, options, value, onChange, variant = "pill" }: Se
   };
 
   const folder = variant === "folder";
+  const pillLook = {
+    pill: (selected: boolean) => (selected ? "bg-ink font-semibold text-cream" : "border border-ink font-medium text-ink"),
+    light: (selected: boolean) =>
+      selected ? "bg-cream font-semibold text-brick" : "border border-cream/60 font-medium text-cream hover:bg-cream/15",
+  };
   return (
     <div role="tablist" aria-label={label} className={folder ? "flex" : "flex flex-wrap gap-2 lg:gap-2.5"}>
       {options.map((option, i) => {
@@ -47,8 +53,9 @@ function SegmentedTabs({ label, options, value, onChange, variant = "pill" }: Se
         const look = folder
           ? `min-h-12 flex-1 rounded-t-[14px] text-base lg:min-h-[50px] lg:text-[17px] focus-visible:outline-cream
              ${selected ? "bg-cream font-semibold text-brick" : "bg-cream/15 font-medium text-cream hover:bg-cream/25"}`
-          : `min-h-11 rounded-full px-[18px] text-[15px] lg:px-[22px] focus-visible:outline-brick
-             ${selected ? "bg-ink font-semibold text-cream" : "border border-ink font-medium text-ink"}`;
+          : `min-h-11 rounded-full px-[18px] text-[15px] lg:px-[22px]
+             ${variant === "light" ? "focus-visible:outline-cream" : "focus-visible:outline-brick"}
+             ${pillLook[variant === "light" ? "light" : "pill"](selected)}`;
         return (
           <button
             key={i} // by position, not label: a label that changes (e.g. a vote count) must not remount the button mid-click

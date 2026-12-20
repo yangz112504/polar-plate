@@ -31,6 +31,16 @@ const menus: Record<string, unknown> = {
   },
 };
 
+/** What GET /api/stats/dashboard returns (Step 7): nothing rated yet. */
+const dashboardStats = {
+  date: "2026-11-16",
+  weekStart: "2026-11-16",
+  meals: ["Breakfast", "Lunch", "Dinner"],
+  today: [],
+  week: { mostRated: null, lowest: null, highest: null },
+  perDay: [],
+};
+
 /** Mocks every endpoint the dashboard menu calls; returns the fetch mock so tests can inspect URLs. */
 function mockApi(schedule = weekday) {
   const fn = vi.fn(async (url: string) => {
@@ -38,6 +48,7 @@ function mockApi(schedule = weekday) {
     if (url.includes("/api/menus/schedule")) return ok(schedule);
     const menu = url.match(/\/api\/menus\/(\w+)$/);
     if (menu) return ok(menus[menu[1]] ?? { Thorne: [], Moulton: [] });
+    if (url.includes("/api/stats/dashboard")) return ok(dashboardStats);
     if (url.includes("/api/ratings/user")) return ok({ userRating: null });
     if (url.endsWith("/all")) return ok({ ratings: [] });
     return ok({ avgRating: "4.2", totalRatings: 37 });
@@ -275,7 +286,7 @@ describe("All ratings placement (desktop: left column; phone: Menu | Ratings swi
     expect(menuRegion()).toHaveClass("max-lg:hidden");
     expect(screen.getByRole("tab", { name: /^ratings/i })).toHaveAttribute("aria-selected", "true");
 
-    await userEvent.click(screen.getByRole("tab", { name: "Menu" }));
+    await userEvent.click(within(screen.getByRole("tablist", { name: "View" })).getByRole("tab", { name: "Menu" }));
     expect(panel()).toHaveClass("max-lg:hidden");
     expect(menuRegion()).not.toHaveClass("max-lg:hidden");
   });
@@ -421,5 +432,60 @@ describe("main dishes first, full menu on request", () => {
     await userEvent.click(screen.getByRole("tab", { name: "Dinner" }));
     expect(await within(menuRegion()).findByText("Today's main dishes")).toBeInTheDocument();
     expect(within(menuRegion()).queryByText("Apple Crisp")).not.toBeInTheDocument();
+  });
+});
+
+// Step 7: a Menu / Campus stats switch in the header. Campus stats covers both halls and every meal, so it replaces
+// everything under the header (meal tabs, menu, ratings, your rating) and hides the hall tabs.
+describe("Menu / Campus stats switch", () => {
+  const pageTabs = () => screen.getByRole("tablist", { name: "Dashboard" });
+
+  it("opens on Menu", async () => {
+    mockApi();
+    render(<DiningHallMenu />);
+    await screen.findByRole("heading", { level: 1 });
+    const tabs = within(pageTabs()).getAllByRole("tab");
+    expect(tabs.map((t) => t.textContent)).toEqual(["Menu", "Campus stats"]);
+    expect(tabs[0]).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("Campus stats shows the stats and hides the hall tabs, meal tabs, menu, ratings and your rating", async () => {
+    const fetchMock = mockApi();
+    render(<DiningHallMenu />);
+    await screen.findByRole("heading", { level: 1 });
+    await userEvent.click(within(pageTabs()).getByRole("tab", { name: "Campus stats" }));
+    expect(await screen.findByRole("region", { name: "Best average" })).toBeInTheDocument();
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes("/api/stats/dashboard"))).toBe(true);
+    expect(screen.queryByRole("tablist", { name: "Dining hall" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tablist", { name: "Meal" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Menu sections" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("ratings-panel")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /submit rating/i })).not.toBeInTheDocument();
+  });
+
+  it("back to Menu keeps the hall and meal that were picked", async () => {
+    mockApi();
+    render(<DiningHallMenu />);
+    await screen.findByRole("heading", { level: 1, name: "Thorne Breakfast" });
+    await userEvent.click(screen.getByRole("tab", { name: "Moulton" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Lunch" }));
+    await userEvent.click(within(pageTabs()).getByRole("tab", { name: "Campus stats" }));
+    await screen.findByRole("region", { name: "Best average" });
+    await userEvent.click(within(pageTabs()).getByRole("tab", { name: "Menu" }));
+    expect(await screen.findByRole("heading", { level: 1, name: "Moulton Lunch" })).toBeInTheDocument();
+  });
+
+  it("asks for fresh stats every time Campus stats is opened (so a new rating shows up)", async () => {
+    const fetchMock = mockApi();
+    const statsCalls = () => fetchMock.mock.calls.filter(([url]) => String(url).includes("/api/stats/dashboard")).length;
+    render(<DiningHallMenu />);
+    await screen.findByRole("heading", { level: 1 });
+    expect(statsCalls()).toBe(0);
+    await userEvent.click(within(pageTabs()).getByRole("tab", { name: "Campus stats" }));
+    await screen.findByRole("region", { name: "Best average" });
+    await userEvent.click(within(pageTabs()).getByRole("tab", { name: "Menu" }));
+    await userEvent.click(within(pageTabs()).getByRole("tab", { name: "Campus stats" }));
+    await screen.findByRole("region", { name: "Best average" });
+    expect(statsCalls()).toBe(2);
   });
 });

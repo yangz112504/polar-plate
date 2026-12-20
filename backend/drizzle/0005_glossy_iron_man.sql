@@ -1,0 +1,1 @@
+CREATE INDEX "ratings_meal_id_idx" ON "ratings" USING btree ("meal_id");

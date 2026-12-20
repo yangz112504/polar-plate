@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
-  check, date, integer, jsonb, numeric, pgTable, smallint, text, timestamp, unique, uuid,
+  check, date, index, integer, jsonb, numeric, pgTable, smallint, text, timestamp, unique, uuid,
 } from "drizzle-orm/pg-core";
 
 /** One row = one account. */
@@ -45,6 +45,9 @@ export const ratings = pgTable(
   },
   (t) => [
     unique().on(t.userId, t.mealId),
+    // The (user_id, meal_id) unique index can't serve lookups by meal alone (meal_id is its second
+    // column), so this one keeps "all ratings of a meal" and the stats joins fast (SystemDesign.md #36).
+    index("ratings_meal_id_idx").on(t.mealId),
     check("score_range_half_steps", sql`${t.score} >= 0.5 AND ${t.score} <= 5.0 AND (${t.score} * 2) = floor(${t.score} * 2)`),
   ],
 ).enableRLS();
