@@ -3,7 +3,7 @@ import { z } from "zod";
 /** Shown when a username breaks the rules (also used for a missing or non-string value). */
 export const USERNAME_MESSAGE = "Username must be 3-20 characters: letters, digits, _ or -";
 /** Shown when a password breaks the rules (also used for a missing or non-string value). */
-export const PASSWORD_MESSAGE = "Password must be 8 to 72 characters";
+export const PASSWORD_MESSAGE = "Password must be 8 to 72  ";
 
 /**
  * bcrypt only reads the first 72 BYTES of a password and silently ignores the rest, so a longer
