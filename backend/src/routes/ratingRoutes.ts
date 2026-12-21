@@ -1,18 +1,15 @@
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import { dayKey } from "../lib/dayKey";
+import { mealKeySchema } from "../meals/mealKeys";
 import type { MealRepository } from "../meals/mealRepository";
 import { getSchedule } from "../menus/schedule";
 import { InvalidScoreError, type RatingRepository } from "../ratings/ratingRepository";
 import { callerId, type AuthedRequest } from "./authMiddleware";
 
-// Allow-lists: without them any string would create a `meals` row (e.g. "Snack").
-const hall = z.enum(["Thorne", "Moulton"]);
-const meal = z.enum(["Breakfast", "Brunch", "Lunch", "Dinner"]);
-// The date is deliberately absent: the server decides the day (dayKey), never the client.
-const mealKey = z.object({ hall, meal });
+// Hall + meal allow-lists are shared with the comment routes (meals/mealKeys.ts).
 const mealIdParam = z.object({ mealId: z.uuid() });
-const rateBody = mealKey.extend({ rating: z.number() });
+const rateBody = mealKeySchema.extend({ rating: z.number() });
 
 /** What a client sees for a bad score; says what is allowed instead of a generic "invalid input". */
 const SCORE_MESSAGE = "Rating must be between 0.5 and 5.0 in steps of 0.5";
@@ -99,7 +96,7 @@ export function createRatingRoutes(deps: {
 
   // The caller's own rating. Declared before the /:hall/:meal routes for clarity.
   router.get("/api/ratings/user", async (req, res) => {
-    const query = mealKey.safeParse(req.query);
+    const query = mealKeySchema.safeParse(req.query);
     if (!query.success) {
       res.status(400).json({ message: "Valid hall and meal required" });
       return;
@@ -112,7 +109,7 @@ export function createRatingRoutes(deps: {
   // Everyone's ratings for today's meal, highest first, in the old response shape plus isMine (the
   // caller's own row, so the page can tag it "You"). User ids stay on the server.
   router.get("/api/ratings/:hall/:meal/all", async (req, res) => {
-    const params = mealKey.safeParse(req.params);
+    const params = mealKeySchema.safeParse(req.params);
     if (!params.success) {
       res.status(400).json({ message: "Invalid hall or meal" });
       return;
@@ -127,7 +124,7 @@ export function createRatingRoutes(deps: {
 
   // Average and count for today's meal.
   router.get("/api/ratings/:hall/:meal", async (req, res) => {
-    const params = mealKey.safeParse(req.params);
+    const params = mealKeySchema.safeParse(req.params);
     if (!params.success) {
       res.status(400).json({ message: "Invalid hall or meal" });
       return;

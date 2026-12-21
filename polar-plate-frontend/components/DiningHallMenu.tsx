@@ -3,6 +3,8 @@ import AllRatings from "@/components/AllRatings";
 import DashboardStats from "@/components/stats/DashboardStats";
 import BrickPattern from "@/components/BrickPattern";
 import AverageRating from "@/components/AverageRating";
+import Comments from "@/components/Comments";
+import CommentsSheet from "@/components/CommentsSheet";
 import PolarBearMark from "@/components/PolarBearMark";
 import SegmentedTabs from "@/components/SegmentedTabs";
 import StarRating from "@/components/StarRating";
@@ -10,6 +12,7 @@ import StreakBear from "@/components/StreakBear";
 import { formatLongDate, headerTitle } from "@/lib/menuHeader";
 import { mainDishes } from "@/lib/mainDishes";
 import { parseMenu, type MenuMap } from "@/lib/parseMenu";
+import { useComments } from "@/lib/useComments";
 import { useSchedule } from "@/lib/useSchedule";
 import { authFetch } from "@/lib/authFetch";
 
@@ -68,6 +71,11 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
   const { schedule, failed: scheduleFailed } = useSchedule(frontEndUrl, handleNewDay);
 
   const meal = schedule ? (pickedMeal && schedule.meals.includes(pickedMeal) ? pickedMeal : schedule.defaultMeal) : null;
+  // The comment thread for today's meal, shown in the comments sheet (phone: bottom sheet, desktop: right
+  // panel). Loaded here, not inside the sheet, so the button's count is there before the sheet is opened.
+  // An empty meal or unknown day (schedule still loading) makes the hook wait. The day makes it reload at
+  // midnight even when hall and meal stay the same.
+  const commentThread = useComments(hall, meal ?? "", schedule?.date);
   const day = schedule?.date;
 
   useEffect(() => {
@@ -210,9 +218,19 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
       {/* Phone: title / menu / your rating stacked. Desktop: title and rating left, menu right. */}
       <div className="grid min-h-[440px] w-full flex-1 grid-rows-[auto_auto_minmax(0,1fr)_auto] lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] lg:gap-x-12 lg:px-12">
         <div className="border-b border-line px-5 pb-3 pt-[18px] lg:col-start-1 lg:row-start-1 lg:border-b-0 lg:px-0 lg:pb-0 lg:pt-6">
-          <p className="text-[13px] font-semibold uppercase tracking-[0.12em] text-brick lg:text-sm">
-            {formatLongDate(schedule.date)}
-          </p>
+          {/* The comment button sits at the right end of the date line on every screen size; the line has room
+              to spare (next to the stars it squeezed "37 ratings" onto two lines at 375px). Negative margins keep
+              the 44px tap target from making the line taller. */}
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[13px] font-semibold uppercase tracking-[0.12em] text-brick lg:text-sm">
+              {formatLongDate(schedule.date)}
+            </p>
+            <div className="-my-3">
+              <CommentsSheet count={commentThread.comments.length}>
+                <Comments thread={commentThread} />
+              </CommentsSheet>
+            </div>
+          </div>
           <h1 className="mt-1.5 text-[40px] font-extrabold leading-[1.02] lg:mt-1.5 lg:text-4xl lg:leading-none">
             {headerTitle(hall, meal)}
           </h1>

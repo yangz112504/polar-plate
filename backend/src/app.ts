@@ -2,6 +2,7 @@ import cors from "cors";
 import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import helmet from "helmet";
 import { createAuthService } from "./auth/authService";
+import { createCommentRepository } from "./comments/commentRepository";
 import type { Db } from "./db/client";
 import type { MenuService } from "./menus/menuService";
 import { createFavoriteRepository } from "./favorites/favoriteRepository";
@@ -9,6 +10,7 @@ import { createMenuRoutes } from "./menus/menuRoutes";
 import { createMealRepository } from "./meals/mealRepository";
 import { createRatingRepository } from "./ratings/ratingRepository";
 import { createRequireAuth } from "./routes/authMiddleware";
+import { createCommentRoutes } from "./routes/commentRoutes";
 import { createHistoryRoutes } from "./routes/historyRoutes";
 import { createRatingRoutes } from "./routes/ratingRoutes";
 import { createStatsRoutes } from "./routes/statsRoutes";
@@ -39,6 +41,7 @@ export function createApp(deps: AppDeps): Express {
   const ratings = createRatingRepository(deps.db);
   const favorites = createFavoriteRepository(deps.db);
   const stats = createStatsRepository(deps.db);
+  const comments = createCommentRepository(deps.db);
   const auth = createAuthService(users, deps.secretKey);
   const requireAuth = createRequireAuth(auth, users);
   const now = deps.now ?? (() => new Date());
@@ -57,6 +60,7 @@ export function createApp(deps: AppDeps): Express {
   app.use(createUserRoutes({ auth, users, requireAuth }));
   app.use(createHistoryRoutes({ ratings, favorites, requireAuth }));
   app.use(createRatingRoutes({ ratings, meals, requireAuth, now }));
+  app.use(createCommentRoutes({ comments, meals, requireAuth, now }));
   app.use(createStatsRoutes({ stats, requireAuth, now }));
   app.use(createStreakRoutes({ ratings, requireAuth, now }));
 

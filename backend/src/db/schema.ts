@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
-  check, date, index, integer, jsonb, numeric, pgTable, smallint, text, timestamp, unique, uuid,
+  check, date, index, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, timestamp, unique, uuid,
 } from "drizzle-orm/pg-core";
 
 /** One row = one account. */
@@ -70,5 +70,46 @@ export const favorites = pgTable(
     // The database itself caps favorites at 3 per user, even if two requests race.
     unique("favorites_user_slot_unique").on(t.userId, t.slot),
     check("favorites_slot_range", sql`${t.slot} >= 1 AND ${t.slot} <= 3`),
+  ],
+).enableRLS();
+
+/**
+ * One row = one comment a user posted on a meal (SystemDesign.md #39). A user may post many per meal.
+ * The 1-500 character rule is checked by the API and again here, so no path can store a bad body.
+ */
+export const comments = pgTable(
+  "comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id),
+    mealId: uuid("meal_id").notNull().references(() => meals.id),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // Serves "newest comments for this meal": find the meal's rows, already in time order.
+    index("comments_meal_created_idx").on(t.mealId, t.createdAt),
+    check("comments_body_length", sql`char_length(${t.body}) BETWEEN 1 AND 500`),
+  ],
+).enableRLS();
+
+/**
+ * One row = one user's vote on one comment: +1 (up) or -1 (down). The primary key allows one vote per
+ * user per comment, so switching a vote is an upsert and double voting is impossible even under a race.
+ * Deleting a comment deletes its votes (cascade).
+ */
+export const commentVotes = pgTable(
+  "comment_votes",
+  {
+    userId: uuid("user_id").notNull().references(() => users.id),
+    commentId: uuid("comment_id").notNull().references(() => comments.id, { onDelete: "cascade" }),
+    value: smallint("value").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // comment_id first: the same index then also serves "all votes of a comment" (the counts and the
+    // cascade delete). Nothing looks votes up by user alone, so no second index is needed.
+    primaryKey({ columns: [t.commentId, t.userId] }),
+    check("comment_votes_value", sql`${t.value} IN (-1, 1)`),
   ],
 ).enableRLS();

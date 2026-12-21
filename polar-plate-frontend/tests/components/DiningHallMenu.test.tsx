@@ -50,6 +50,7 @@ function mockApi(schedule = weekday) {
     if (menu) return ok(menus[menu[1]] ?? { Thorne: [], Moulton: [] });
     if (url.includes("/api/stats/dashboard")) return ok(dashboardStats);
     if (url.includes("/api/users/me/streak")) return ok({ current: 4, longest: 6, ratedToday: true });
+    if (url.includes("/api/comments/")) return ok({ comments: [] });
     if (url.includes("/api/ratings/user")) return ok({ userRating: null });
     if (url.endsWith("/all")) return ok({ ratings: [] });
     return ok({ avgRating: "4.2", totalRatings: 37 });
@@ -346,10 +347,12 @@ describe("All ratings placement (desktop: left column; phone: Menu | Ratings swi
     await screen.findByRole("heading", { level: 1 });
     const grid = menuRegion().parentElement!;
     expect(grid).toHaveClass("lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)]");
-    // Rows 3-4 written as one explicit range. Regression: `lg:row-span-2` compiles to
-    // `grid-row: span 2 / span 2`, which wiped out `row-start-3`, so the browser placed the panel in rows
-    // 2-3 and left the bottom of the left column empty (the card was short and scrolled).
+    // Explicit row ranges. Regression: `lg:row-span-2` compiles to `grid-row: span 2 / span 2`, which wiped
+    // out `row-start-3`, so the browser placed the panel in rows 2-3 and left the bottom of the left column empty.
+    // Changed back 2026-12-21 (owner): comments moved into the sheet on desktop too, so the panel again
+    // covers rows 3-4 and there is no pinned comment box row.
     expect(panel()).toHaveClass("lg:col-start-1", "lg:row-[3/5]");
+    expect(screen.queryByTestId("comment-composer")).not.toBeInTheDocument();
     expect(panel()).not.toHaveClass("lg:row-span-2");
     expect(menuRegion()).toHaveClass("lg:col-start-2", "lg:row-span-3");
     const footer = screen.getByText("Your rating").closest("footer")!;
@@ -494,5 +497,31 @@ describe("Menu / Campus stats switch", () => {
     await userEvent.click(within(pageTabs()).getByRole("tab", { name: "Campus stats" }));
     await screen.findByRole("region", { name: "Best average" });
     expect(statsCalls()).toBe(2);
+  });
+});
+
+// Changed 2026-12-21 (owner): comments use the sheet on every screen size (desktop: a right-side panel),
+// so the inline desktop list and the pinned desktop box are gone, along with their tests.
+describe("Comments placement (a comment button on the date line opens the sheet, at every size)", () => {
+  it("keeps comments out of the ratings panel and the menu", async () => {
+    mockApi();
+    render(<DiningHallMenu />);
+    await screen.findByRole("heading", { level: 1 });
+    expect(screen.queryByTestId("comments-inline")).not.toBeInTheDocument();
+    expect(within(screen.getByTestId("ratings-panel")).queryByPlaceholderText("Share your thoughts here…")).not.toBeInTheDocument();
+    expect(screen.queryByPlaceholderText("Share your thoughts here…")).not.toBeInTheDocument(); // only inside the closed sheet
+  });
+
+  it("has one comment button, on the date line, at every size, and loads the comments once", async () => {
+    const fetchMock = mockApi();
+    render(<DiningHallMenu />);
+    await screen.findByRole("heading", { level: 1 });
+    const buttons = await screen.findAllByRole("button", { name: /open comments/i });
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]).not.toHaveClass("lg:hidden");
+    expect(buttons[0].closest("div")?.parentElement).toHaveTextContent(/monday, november 16/i);
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith("/api/comments/Thorne/Breakfast"))).toHaveLength(1),
+    );
   });
 });
