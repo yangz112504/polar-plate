@@ -12,6 +12,7 @@ import { createRequireAuth } from "./routes/authMiddleware";
 import { createHistoryRoutes } from "./routes/historyRoutes";
 import { createRatingRoutes } from "./routes/ratingRoutes";
 import { createStatsRoutes } from "./routes/statsRoutes";
+import { createStreakRoutes } from "./routes/streakRoutes";
 import { createUserRoutes } from "./routes/userRoutes";
 import { createStatsRepository } from "./stats/statsRepository";
 import { createUserRepository } from "./users/userRepository";
@@ -57,6 +58,7 @@ export function createApp(deps: AppDeps): Express {
   app.use(createHistoryRoutes({ ratings, favorites, requireAuth }));
   app.use(createRatingRoutes({ ratings, meals, requireAuth, now }));
   app.use(createStatsRoutes({ stats, requireAuth, now }));
+  app.use(createStreakRoutes({ ratings, requireAuth, now }));
 
   // Express 5 forwards errors thrown in async handlers here. Log details server-side,
   // but never leak them to the client.

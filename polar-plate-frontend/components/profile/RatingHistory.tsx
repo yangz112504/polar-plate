@@ -182,8 +182,10 @@ function HistoryRow(props: HistoryRowProps) {
  * rating. After any change the page is simply re-fetched, so what is shown always matches the server.
  * Side effects: GET /api/users/me/history on mount and whenever sort, page or a change requires it;
  * PUT/DELETE /api/favorites/:mealId and DELETE /api/ratings/:mealId; error toasts with the server's message.
+ * @param onRatingDeleted Called after a rating was deleted on the server (not on failure, not for
+ *        favorites), so the page can refresh what depends on ratings, like the streak card.
  */
-function RatingHistory() {
+function RatingHistory({ onRatingDeleted }: { onRatingDeleted?: () => void } = {}) {
   const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
   const [sort, setSort] = useState<Sort>("newest");
   const [page, setPage] = useState(0);
@@ -256,21 +258,24 @@ function RatingHistory() {
    * @param path The API path, e.g. `/api/favorites/<id>`.
    * @param method PUT or DELETE.
    * Side effects: on failure shows the server's message in a 4 s error toast and changes nothing.
+   * @returns true if the server accepted the change, false if it failed.
    */
   const send = useCallback(
-    async (mealId: string, path: string, method: "PUT" | "DELETE") => {
+    async (mealId: string, path: string, method: "PUT" | "DELETE"): Promise<boolean> => {
       setBusyIds((ids) => new Set(ids).add(mealId));
       try {
         const res = await authFetch(`${frontEndUrl}${path}`, { method });
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
           toast.error(body.message || "Something went wrong. Please try again.", ERROR_TOAST);
-          return;
+          return false;
         }
         setReloadKey((k) => k + 1);
+        return true;
       } catch (err) {
         console.error("History request failed:", err instanceof Error ? err.message : err);
         toast.error("Couldn't reach the server. Please try again.", ERROR_TOAST);
+        return false;
       } finally {
         setBusyIds((ids) => {
           const next = new Set(ids);
@@ -354,7 +359,9 @@ function RatingHistory() {
               setMenuFor(null);
               setConfirmFor(entry.mealId);
             }}
-            onConfirmDelete={() => send(entry.mealId, `/api/ratings/${entry.mealId}`, "DELETE")}
+            onConfirmDelete={async () => {
+              if (await send(entry.mealId, `/api/ratings/${entry.mealId}`, "DELETE")) onRatingDeleted?.();
+            }}
             onCancelDelete={() => setConfirmFor(null)}
           />
         ))}

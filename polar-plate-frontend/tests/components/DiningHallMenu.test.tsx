@@ -49,6 +49,7 @@ function mockApi(schedule = weekday) {
     const menu = url.match(/\/api\/menus\/(\w+)$/);
     if (menu) return ok(menus[menu[1]] ?? { Thorne: [], Moulton: [] });
     if (url.includes("/api/stats/dashboard")) return ok(dashboardStats);
+    if (url.includes("/api/users/me/streak")) return ok({ current: 4, longest: 6, ratedToday: true });
     if (url.includes("/api/ratings/user")) return ok({ userRating: null });
     if (url.endsWith("/all")) return ok({ ratings: [] });
     return ok({ avgRating: "4.2", totalRatings: 37 });
@@ -74,6 +75,12 @@ describe("header", () => {
     render(<DiningHallMenu />);
     expect(await screen.findByRole("heading", { level: 1, name: "Thorne Breakfast" })).toBeInTheDocument();
     expect(screen.getByText("Monday, November 16")).toBeInTheDocument();
+  });
+
+  it("shows the streak bear in the header (Step 8)", async () => {
+    mockApi();
+    render(<DiningHallMenu />);
+    expect(await screen.findByRole("button", { name: "4-day streak" })).toHaveTextContent("4");
   });
 
   it("follows the hall tab", async () => {

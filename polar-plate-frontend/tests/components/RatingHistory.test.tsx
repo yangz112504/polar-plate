@@ -327,6 +327,45 @@ describe("RatingHistory: delete rating", () => {
   });
 });
 
+// Step 8.1: the History page refreshes its streak card when a rating is deleted, so RatingHistory
+// reports successful deletes (and only those) through onRatingDeleted.
+describe("RatingHistory: onRatingDeleted", () => {
+  it("is called once after a rating is deleted", async () => {
+    fakeServer([t, m]);
+    const onRatingDeleted = vi.fn();
+    const user = userEvent.setup();
+    render(<RatingHistory onRatingDeleted={onRatingDeleted} />);
+    await openMenu(user, "Thorne Lunch");
+    await user.click(screen.getByRole("button", { name: /delete rating/i }));
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(onRatingDeleted).toHaveBeenCalledTimes(1));
+  });
+
+  it("is not called when the delete fails", async () => {
+    const fake = fakeServer([t]);
+    const onRatingDeleted = vi.fn();
+    const user = userEvent.setup();
+    render(<RatingHistory onRatingDeleted={onRatingDeleted} />);
+    await openMenu(user, "Thorne Lunch");
+    await user.click(screen.getByRole("button", { name: /delete rating/i }));
+    fake.setEntries([]);
+    await user.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect(onRatingDeleted).not.toHaveBeenCalled();
+  });
+
+  it("is not called when a favorite is pinned (only deletes change the streak)", async () => {
+    const { calls } = fakeServer([t]);
+    const onRatingDeleted = vi.fn();
+    const user = userEvent.setup();
+    render(<RatingHistory onRatingDeleted={onRatingDeleted} />);
+    await openMenu(user, "Thorne Lunch");
+    await user.click(screen.getByRole("button", { name: /pin to favorites/i }));
+    await waitFor(() => expect(calls.some((c) => c.method === "PUT")).toBe(true));
+    expect(onRatingDeleted).not.toHaveBeenCalled();
+  });
+});
+
 // Code review fix: one shared "busy" id meant the first request to finish re-enabled every row, and its
 // cleanup closed any delete prompt, even one on another row.
 describe("RatingHistory: several rows changing at once", () => {

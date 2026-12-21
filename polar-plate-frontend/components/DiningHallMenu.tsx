@@ -6,6 +6,7 @@ import AverageRating from "@/components/AverageRating";
 import PolarBearMark from "@/components/PolarBearMark";
 import SegmentedTabs from "@/components/SegmentedTabs";
 import StarRating from "@/components/StarRating";
+import StreakBear from "@/components/StreakBear";
 import { formatLongDate, headerTitle } from "@/lib/menuHeader";
 import { mainDishes } from "@/lib/mainDishes";
 import { parseMenu, type MenuMap } from "@/lib/parseMenu";
@@ -173,7 +174,11 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
               <PolarBearMark className="h-9 w-9 lg:h-11 lg:w-11" />
               <span className="font-heading text-xl font-extrabold lg:text-[26px]">The Polar Plate</span>
             </span>
-            {headerRight}
+            {/* Streak bear (Step 8) sits just left of the account circle. */}
+            <span className="flex items-center gap-1.5 lg:gap-2.5">
+              <StreakBear refreshKey={refreshKey} />
+              {headerRight}
+            </span>
           </div>
           <SegmentedTabs
             variant="light"

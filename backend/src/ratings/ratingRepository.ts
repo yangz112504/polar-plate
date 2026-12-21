@@ -182,6 +182,21 @@ export function createRatingRepository(db: Db) {
       `);
       return rows[0].deleted;
     },
+    /**
+     * Lists the days a user has rated something, for streaks. A day is the meal's service date (the day
+     * it was served), the same rule as the weekly stats; ratings are only accepted for today's meals,
+     * so this is also the day the rating was given. Served by the (user_id, meal_id) unique index.
+     * @param userId The logged-in user (from the token, never from the request).
+     * @returns Each rated day once, as 'YYYY-MM-DD', in no particular order (computeStreak sorts).
+     */
+    async listRatedDays(userId: string): Promise<string[]> {
+      const rows = await db
+        .selectDistinct({ day: meals.serviceDate })
+        .from(ratings)
+        .innerJoin(meals, eq(ratings.mealId, meals.id))
+        .where(eq(ratings.userId, userId));
+      return rows.map((r) => r.day);
+    },
     /** @returns The user's score as a number, or null if they haven't rated. */
     async findUserRating(userId: string, mealId: string): Promise<number | null> {
       const rows = await db

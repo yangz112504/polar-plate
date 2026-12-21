@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import BrickPattern from "@/components/BrickPattern";
 import PolarBearMark from "@/components/PolarBearMark";
 import RatingHistory from "@/components/profile/RatingHistory";
+import StreakCard from "@/components/profile/StreakCard";
 import UserBadge from "@/components/UserBadge";
 import withAuth from "@/components/withAuth";
 import { authFetch } from "@/lib/authFetch";
@@ -17,6 +18,8 @@ import { authFetch } from "@/lib/authFetch";
 function HistoryPage() {
   const router = useRouter();
   const [username, setUsername] = useState<string | null>(null);
+  // Bumped when a rating is deleted, so the streak card re-fetches (a delete can break the streak).
+  const [streakKey, setStreakKey] = useState(0);
   const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
 
   // The badge loads its own user; this only exists to give the badge a stable key once the name is known.
@@ -69,7 +72,8 @@ function HistoryPage() {
           </Link>
           <h1 className="mt-3 text-4xl font-semibold text-brick">History</h1>
         </div>
-        <RatingHistory />
+        <StreakCard refreshKey={streakKey} />
+        <RatingHistory onRatingDeleted={() => setStreakKey((k) => k + 1)} />
       </main>
     </div>
   );
