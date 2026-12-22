@@ -16,11 +16,16 @@ const loginBody = z
 // Registration is checked in two steps: first "are the fields there" (message below), then the format rules.
 const registerRules = z.object({ username: usernameRule, password: passwordRule });
 const renameBody = z.object({ username: usernameRule });
+// 2-20 username characters: one letter would match too many people, and 20 is the longest username.
+const searchQuery = z.object({ q: z.string().regex(/^[A-Za-z0-9_-]{2,20}$/) });
 const changePasswordBody = z.object({ currentPassword: nonEmpty, newPassword: passwordRule });
 
 /** Failed password-change attempts allowed per user in one window (guards against guessing with a stolen token). */
 const PASSWORD_ATTEMPTS = 5;
 const PASSWORD_WINDOW_MS = 15 * 60 * 1000;
+/** Username searches allowed per user per minute: enough for typing, slow for collecting names. */
+const SEARCH_LIMIT = 60;
+const SEARCH_WINDOW_MS = 60_000;
 
 /**
  * Builds the register / login / current-user / rename / change-password / logout routes.
@@ -43,6 +48,16 @@ export function createUserRoutes(deps: { auth: AuthService; users: UserRepositor
     standardHeaders: true,
     legacyHeaders: false,
     message: { message: "Too many attempts. Try again later." },
+  });
+
+  // Per user id and in memory, like the password limiter above.
+  const searchLimiter = rateLimit({
+    windowMs: SEARCH_WINDOW_MS,
+    limit: SEARCH_LIMIT,
+    keyGenerator: (req) => (req as AuthedRequest).user.userId,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { message: "Too many searches. Try again in a minute." },
   });
 
   // Register. Body is validated with zod so objects like {"$ne": null} are rejected as non-strings.
@@ -92,6 +107,16 @@ export function createUserRoutes(deps: { auth: AuthService; users: UserRepositor
   router.get("/api/users/me", deps.requireAuth, (req, res) => {
     const { userId, username, email, createdAt } = (req as AuthedRequest).user;
     res.json({ user: { id: userId, username, email, createdAt } });
+  });
+
+  // Username autocomplete for @mentions. Returns only id and username.
+  router.get("/api/users/search", deps.requireAuth, searchLimiter, async (req, res) => {
+    const query = searchQuery.safeParse(req.query);
+    if (!query.success) {
+      res.status(400).json({ message: "Search needs 2-20 letters, digits, _ or -" });
+      return;
+    }
+    res.json({ users: await deps.users.searchByPrefix(query.data.q, (req as AuthedRequest).user.userId) });
   });
 
   // Change username. The token stays valid (only a password change revokes tokens).

@@ -12,10 +12,13 @@ export const PASSWORD_MESSAGE = "Password must be 8 to 72 characters";
  */
 const BCRYPT_MAX_BYTES = 72;
 
+/** Which usernames are allowed. Also decides who can be tagged with @ (older accounts may not fit it). */
+export const USERNAME_PATTERN = /^[A-Za-z0-9_-]{3,20}$/;
+
 /** One rule for every place a username is chosen: registration and rename. Login does not use it, so older accounts still log in. */
 export const usernameRule = z
   .string({ error: USERNAME_MESSAGE })
-  .regex(/^[A-Za-z0-9_-]{3,20}$/, USERNAME_MESSAGE);
+  .regex(USERNAME_PATTERN, USERNAME_MESSAGE);
 
 /** One rule for every place a password is chosen: registration and password change. */
 export const passwordRule = z

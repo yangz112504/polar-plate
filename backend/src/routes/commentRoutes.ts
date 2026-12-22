@@ -1,7 +1,10 @@
 import { Router, type RequestHandler } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
-import type { CommentRepository, CommentRow } from "../comments/commentRepository";
+import { commentJson, threadJson } from "../comments/commentJson";
+import type { CommentRepository } from "../comments/commentRepository";
+import { MAX_MENTIONS, parseMentions } from "../comments/parseMentions";
+import type { PostComment } from "../comments/postComment";
 import { dayKey } from "../lib/dayKey";
 import { mealKeySchema } from "../meals/mealKeys";
 import type { MealRepository } from "../meals/mealRepository";
@@ -21,7 +24,8 @@ const commentBody = z
   .trim()
   .min(1, "Comment can't be empty")
   .max(MAX_COMMENT_LENGTH, `Comment must be ${MAX_COMMENT_LENGTH} characters or fewer`);
-const postBody = mealKeySchema.extend({ body: commentBody });
+// parentId is the comment being replied to; leave it out for a top comment.
+const postBody = mealKeySchema.extend({ body: commentBody, parentId: z.uuid().optional() });
 const commentIdParam = z.object({ commentId: z.uuid() });
 // Only the literals 1 and -1: "1" (a string), 0, 2 and objects are all rejected.
 const voteBody = z.object({ value: z.union([z.literal(1), z.literal(-1)]) });
@@ -30,34 +34,17 @@ const voteBody = z.object({ value: z.union([z.literal(1), z.literal(-1)]) });
 const NOT_FOUND = { message: "Comment not found" };
 
 /**
- * Shapes a comment for the API: the author as an object (their id is needed for the avatar color,
- * SystemDesign.md #30/#39) plus `isMine` for the viewer.
- * @param row Comment from the repository.
- * @param viewerId The caller's user id.
- */
-function toApi(row: CommentRow, viewerId: string) {
-  return {
-    id: row.id,
-    body: row.body,
-    createdAt: row.createdAt,
-    author: { id: row.authorId, username: row.username },
-    upvotes: row.upvotes,
-    downvotes: row.downvotes,
-    myVote: row.myVote,
-    isMine: row.authorId === viewerId,
-  };
-}
-
-/**
  * Builds the comment routes (SystemDesign.md #39). Like ratings, a meal is named by hall + meal and the
  * day is always the server's New York day. Every route requires a login.
  * @param deps.comments Comment repository.
- * @param deps.meals Meal repository (to find or create today's meal row).
+ * @param deps.postComment Saves a comment together with the messages it causes.
+ * @param deps.meals Meal repository (to look up today's meal when listing).
  * @param deps.requireAuth Middleware that rejects requests without a valid token.
  * @param deps.now Clock (injected so tests can fix the time).
  */
 export function createCommentRoutes(deps: {
   comments: CommentRepository;
+  postComment: PostComment;
   meals: MealRepository;
   requireAuth: RequestHandler;
   now: () => Date;
@@ -77,7 +64,7 @@ export function createCommentRoutes(deps: {
     message: { message: "You're commenting too fast. Try again in a minute." },
   });
 
-  // Post a comment on today's meal.
+  // Post a comment, or a reply (with parentId), on today's meal.
   router.post("/api/comments", commentLimiter, async (req, res) => {
     const parsed = postBody.safeParse(req.body);
     if (!parsed.success) {
@@ -86,7 +73,11 @@ export function createCommentRoutes(deps: {
       res.status(400).json({ message: bodyIssue?.message ?? "Valid hall, meal, and comment required" });
       return;
     }
-    const { hall, meal, body } = parsed.data;
+    const { hall, meal, body, parentId } = parsed.data;
+    if (parseMentions(body).length > MAX_MENTIONS) {
+      res.status(400).json({ message: `You can tag at most ${MAX_MENTIONS} people in one comment` });
+      return;
+    }
     // Only meals served today can be commented on (same rule as ratings), checked before touching the DB.
     const schedule = getSchedule(deps.now());
     if (!schedule.meals.includes(meal)) {
@@ -94,12 +85,19 @@ export function createCommentRoutes(deps: {
       return;
     }
     const me = callerId(req);
-    const mealId = await deps.meals.ensureMeal(schedule.date, hall, meal);
-    const created = await deps.comments.addComment(me, mealId, body);
-    res.status(201).json(toApi(created, me));
+    const created = await deps.postComment(
+      { userId: me, serviceDate: schedule.date, hall, mealType: meal, body, parentId: parentId ?? null },
+      deps.now(),
+    );
+    if (!created) {
+      // The parent is gone, or belongs to another meal or day.
+      res.status(404).json(NOT_FOUND);
+      return;
+    }
+    res.status(201).json(commentJson(created, me));
   });
 
-  // Today's comments for a hall's meal, newest first.
+  // Today's comments for a hall's meal, newest first, each with its replies (oldest first).
   router.get("/api/comments/:hall/:meal", async (req, res) => {
     const params = mealKeySchema.safeParse(req.params);
     if (!params.success) {
@@ -110,7 +108,7 @@ export function createCommentRoutes(deps: {
     // A read never creates a meal row: no row simply means no comments yet.
     const found = await deps.meals.findMeal(dayKey(deps.now()), params.data.hall, params.data.meal);
     const rows = found ? await deps.comments.listForMeal(found.id, me) : [];
-    res.json({ comments: rows.map((row) => toApi(row, me)) });
+    res.json({ comments: rows.map((row) => threadJson(row, me)) });
   });
 
   // Delete one of the caller's own comments (its votes go with it).

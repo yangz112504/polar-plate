@@ -226,7 +226,7 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
               {formatLongDate(schedule.date)}
             </p>
             <div className="-my-3">
-              <CommentsSheet count={commentThread.comments.length}>
+              <CommentsSheet count={commentThread.count}>
                 <Comments thread={commentThread} />
               </CommentsSheet>
             </div>

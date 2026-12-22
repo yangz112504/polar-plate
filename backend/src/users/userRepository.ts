@@ -1,6 +1,7 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { users } from "../db/schema";
+import { USERNAME_PATTERN } from "./credentialRules";
 
 export type User = {
   id: string;
@@ -90,6 +91,31 @@ export function createUserRepository(db: Db) {
     findUserByUsername: (username: string) => findOne(eq(users.username, username)),
     /** @returns The user with this email (matched case-insensitively), or null. */
     findUserByEmail: (email: string) => findOne(eq(users.email, email.toLowerCase())),
+
+    /**
+     * Finds users whose name starts with `prefix` (any case), for the @mention autocomplete. Uses
+     * `starts_with` rather than LIKE because `_` is allowed in usernames but is a wildcard in LIKE. Reads the
+     * whole table: fine for one campus; with many more users, add an index on lower(username).
+     * Older accounts whose names break today's username rule are left out: "@john.smith" would be read as
+     * "@john" and notify the wrong person.
+     * @param prefix Start of a username (validated by the caller).
+     * @param excludeId User to leave out (the caller themselves).
+     * @returns At most 5 users in alphabetical order, id and username only.
+     */
+    async searchByPrefix(prefix: string, excludeId: string): Promise<{ id: string; username: string }[]> {
+      return db
+        .select({ id: users.id, username: users.username })
+        .from(users)
+        .where(
+          and(
+            sql`starts_with(lower(${users.username}), lower(${prefix}))`,
+            sql`${users.username} ~ ${USERNAME_PATTERN.source}`,
+            ne(users.id, excludeId),
+          ),
+        )
+        .orderBy(users.username)
+        .limit(5);
+    },
 
     /**
      * Renames a user. Does not revoke their tokens (the username is not what a token's validity rests on).

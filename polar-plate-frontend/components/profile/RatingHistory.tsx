@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "react-toastify";
 import ConfirmPrompt from "@/components/profile/ConfirmPrompt";
+import MealMenu from "@/components/profile/MealMenu";
 import { authFetch } from "@/lib/authFetch";
-import { mainDishes } from "@/lib/mainDishes";
 import { parseHistory, type HistoryEntry, type HistoryPage } from "@/lib/parseHistory";
 
 /** Ratings per page. */
@@ -64,52 +64,12 @@ function StarIcon({ className }: { className?: string }) {
 /**
  * One rated meal: hall, meal, day, score, the menu preview and a 3-dot menu (pin to favorites, view
  * full menu, delete rating). A favorite is marked on the tile itself: a brick outline and a round star
- * "pin" badge on the corner (SystemDesign.md #34). The preview lists the main dishes as menu-card lines;
- * expanding shows the other categories as labelled chips. The 3-dot menu is a disclosure button
+ * "pin" badge on the corner (SystemDesign.md #34). The menu preview is `MealMenu`. The 3-dot menu is a disclosure button
  * (`aria-expanded`), like the account menu.
  */
 function HistoryRow(props: HistoryRowProps) {
   const { entry, expanded, menuOpen, confirming, busy } = props;
   const name = `${entry.hall} ${entry.mealType}`;
-  const mains = mainDishes(entry.items);
-  // In the full menu the main dishes stay as the lines above, so only the other categories become chips.
-  const otherCategories = (entry.items ?? []).filter((c) => c.category.toLowerCase() !== "main course");
-
-  let preview: React.ReactNode;
-  if (entry.items === null) {
-    preview = <p className="text-sm text-ink-soft">Menu not available.</p>;
-  } else {
-    preview = (
-      <>
-        {mains.length === 0 ? (
-          <p className="text-sm text-ink-soft">No main dishes listed.</p>
-        ) : (
-          <div className="space-y-1.5">
-            {mains.map((dish, i) => (
-              <p key={i} data-testid="main-dish" className="flex items-center gap-2.5 font-heading text-[17px] font-semibold text-ink">
-                <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rotate-45 bg-brick" />
-                {dish}
-              </p>
-            ))}
-          </div>
-        )}
-        {expanded && (
-          <div className="mt-3 space-y-2.5 border-t border-line pt-3">
-            {otherCategories.map((c, i) => (
-              <div key={`${c.category}-${i}`} className="flex flex-wrap items-center gap-1.5">
-                <span className="w-24 shrink-0 text-xs font-semibold uppercase tracking-[0.1em] text-ink-soft">{c.category}</span>
-                {c.items.map((dish, j) => (
-                  <span key={j} data-testid="dish-chip" className="rounded-full border border-line bg-cream px-3 py-0.5 text-sm text-ink">
-                    {dish}
-                  </span>
-                ))}
-              </div>
-            ))}
-          </div>
-        )}
-      </>
-    );
-  }
 
   return (
     <li
@@ -163,7 +123,7 @@ function HistoryRow(props: HistoryRowProps) {
         </div>
       </div>
 
-      <div className="mt-3">{preview}</div>
+      <div className="mt-3"><MealMenu items={entry.items} expanded={expanded} /></div>
 
       {confirming && (
         <div className="mt-4">

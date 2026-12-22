@@ -67,3 +67,17 @@ describe("authFetch", () => {
     expect(assign).not.toHaveBeenCalled();
   });
 });
+
+// From /code-review: a slow request sent before a password change must not throw away the new token.
+describe("a 403 for an outdated token", () => {
+  it("keeps the newer token that was saved while the request was on its way", async () => {
+    localStorage.setItem("authToken", "old");
+    vi.stubGlobal("fetch", async () => {
+      localStorage.setItem("authToken", "new"); // the password form saved a fresh token meanwhile
+      return { ok: false, status: 403, json: async () => ({}) };
+    });
+    const res = await authFetch("/api/x");
+    expect(res.status).toBe(403);
+    expect(localStorage.getItem("authToken")).toBe("new");
+  });
+});

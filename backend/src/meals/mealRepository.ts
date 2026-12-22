@@ -34,28 +34,6 @@ export function createMealRepository(db: Db) {
         .where(and(eq(meals.serviceDate, serviceDate), eq(meals.hall, hall), eq(meals.mealType, mealType)));
       return rows[0] ?? null;
     },
-    /**
-     * Returns the id of the meal for (date, hall, type), creating an empty row (no menu yet) if there is
-     * none. Used by writes that need a meal identity before anyone rated it, like posting a comment.
-     * Safe under a race: if two requests insert at once, the unique key keeps one row and the loser's
-     * `ON CONFLICT DO NOTHING` returns nothing, so it reads the winner's row instead.
-     * @returns The meal's id.
-     */
-    async ensureMeal(serviceDate: string, hall: string, mealType: string): Promise<string> {
-      const inserted = await db
-        .insert(meals)
-        .values({ serviceDate, hall, mealType })
-        .onConflictDoNothing({ target: [meals.serviceDate, meals.hall, meals.mealType] })
-        .returning({ id: meals.id });
-      if (inserted[0]) return inserted[0].id;
-      const existing = await db
-        .select({ id: meals.id })
-        .from(meals)
-        .where(and(eq(meals.serviceDate, serviceDate), eq(meals.hall, hall), eq(meals.mealType, mealType)));
-      // Meals are never deleted, so after a conflict the row must exist.
-      if (!existing[0]) throw new Error("Meal row missing after insert conflict");
-      return existing[0].id;
-    },
   };
 }
 export type MealRepository = ReturnType<typeof createMealRepository>;

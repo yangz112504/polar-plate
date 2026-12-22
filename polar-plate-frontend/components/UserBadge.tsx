@@ -3,22 +3,25 @@ import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { avatarColors, avatarLetter } from "@/lib/avatar";
 import { authFetch } from "@/lib/authFetch";
+import { useUnreadCount } from "@/lib/useUnreadCount";
 
 interface UserBadgeProps {
   /** Called when "Log out" is pressed; the parent decides what logging out does. */
   onLogout: () => void;
+  /** Change it to refresh the unread count, e.g. after a message was read. */
+  refreshKey?: number;
 }
 
 /**
  * The account button in the header: a colored circle with the user's first letter that opens a small
- * menu (full username, Settings, Log out). This is the "disclosure" pattern: a button with
+ * menu (full username, Settings, Messages, History, Log out). A dot on the circle means unread messages. This is the "disclosure" pattern: a button with
  * `aria-expanded` that shows or hides a panel, simpler and more robust than a full ARIA menu.
  * The menu closes on Escape (focus goes back to the button), on a click outside, when keyboard focus
  * moves out of it, when Settings is clicked, and when the route changes. Loads the user from GET /api/users/me with the saved
  * token; if that fails the circle stays empty but Log out still works, so nobody gets stranded.
- * Side effects: one network request on mount (errors go to the console); document listeners while open.
+ * Side effects: requests for the user and the unread count (errors go to the console); document listeners while open.
  */
-function UserBadge({ onLogout }: UserBadgeProps) {
+function UserBadge({ onLogout, refreshKey = 0 }: UserBadgeProps) {
   const [user, setUser] = useState<{ id: string; username: string } | null>(null);
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef<HTMLSpanElement>(null);
@@ -46,6 +49,8 @@ function UserBadge({ onLogout }: UserBadgeProps) {
       cancelled = true;
     };
   }, [frontEndUrl]);
+
+  const unread = useUnreadCount(refreshKey);
 
   // A page change (e.g. after following the Settings link) should not leave the menu hanging open.
   useEffect(() => {
@@ -90,11 +95,11 @@ function UserBadge({ onLogout }: UserBadgeProps) {
       <button
         ref={triggerRef}
         type="button"
-        aria-label="Account menu"
+        aria-label={unread > 0 ? `Account menu, ${unread} unread ${unread === 1 ? "message" : "messages"}` : "Account menu"}
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((o) => !o)}
-        className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-full
+        className="relative flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-full
                    focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream"
       >
         {/* aria-hidden: the letter alone says nothing useful; the button's label says what it is. */}
@@ -107,6 +112,14 @@ function UserBadge({ onLogout }: UserBadgeProps) {
         >
           {avatarLetter(user?.username)}
         </span>
+        {/* Decoration only: the button's label already says the number. */}
+        {unread > 0 && (
+          <span
+            data-testid="unread-dot"
+            aria-hidden="true"
+            className="absolute right-0 top-0 h-3.5 w-3.5 rounded-full border-2 border-brick bg-white"
+          />
+        )}
       </button>
 
       {open && (
@@ -124,6 +137,12 @@ function UserBadge({ onLogout }: UserBadgeProps) {
           {/* Closes the menu itself: when already on the settings page the pathname does not change, so the route-change rule never fires. */}
           <Link href="/profile/settings" onClick={() => setOpen(false)} className={`${itemClass} mt-1`}>
             Settings
+          </Link>
+          <Link href="/profile/messages" onClick={() => setOpen(false)} className={`${itemClass} justify-between`}>
+            Messages
+            {unread > 0 && (
+              <span className="rounded-full bg-brick px-2 py-px text-[13px] font-semibold tabular-nums text-cream">{unread > 99 ? "99+" : unread}</span>
+            )}
           </Link>
           <Link href="/profile/history" onClick={() => setOpen(false)} className={itemClass}>
             History

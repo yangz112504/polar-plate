@@ -524,4 +524,15 @@ describe("Comments placement (a comment button on the date line opens the sheet,
       expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith("/api/comments/Thorne/Breakfast"))).toHaveLength(1),
     );
   });
+
+  it("counts replies too on the comment button (Step 10)", async () => {
+    const fallback = mockApi();
+    const reply = { id: "r", parentId: "c", body: "Agreed", createdAt: "2026-11-16T12:00:00Z", author: { id: "u", username: "bo" }, upvotes: 0, downvotes: 0, myVote: 0, isMine: false, replies: [] };
+    const comments = [{ ...reply, id: "c", parentId: null, replies: [reply, { ...reply, id: "r2" }] }];
+    vi.stubGlobal("fetch", async (url: string) =>
+      url.includes("/api/comments/") ? { ok: true, status: 200, json: async () => ({ comments }) } : fallback(url),
+    );
+    render(<DiningHallMenu />);
+    expect(await screen.findByRole("button", { name: "Open comments (3)" })).toBeInTheDocument();
+  });
 });

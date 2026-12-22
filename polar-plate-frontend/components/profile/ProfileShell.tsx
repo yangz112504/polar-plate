@@ -1,0 +1,59 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import type { ReactNode } from "react";
+import BrickPattern from "@/components/BrickPattern";
+import PolarBearMark from "@/components/PolarBearMark";
+import UserBadge from "@/components/UserBadge";
+
+interface ProfileShellProps {
+  title: string;
+  /** The "back" link above the title. */
+  back: { href: string; label: string };
+  /** Passed to the account menu: change it to refresh the unread count. */
+  refreshKey?: number;
+  children: ReactNode;
+}
+
+/**
+ * The frame of a profile page: the brick header with the logo and account menu, a back link, the title, and
+ * the page's content below. Logging out removes the saved token and goes to /login.
+ */
+function ProfileShell({ title, back, refreshKey, children }: ProfileShellProps) {
+  const router = useRouter();
+
+  const handleLogout = () => {
+    localStorage.removeItem("authToken");
+    router.replace("/login");
+  };
+
+  return (
+    <div className="min-h-dvh bg-cream text-ink">
+      <header className="relative bg-brick px-5 py-4 text-cream lg:px-12 lg:py-[18px]">
+        <BrickPattern />
+        <div className="relative mx-auto flex max-w-[1120px] items-center justify-between">
+          <Link
+            href="/dashboard"
+            className="flex items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream lg:gap-3"
+          >
+            <PolarBearMark className="h-9 w-9 lg:h-11 lg:w-11" />
+            <span className="font-heading text-xl font-extrabold lg:text-[26px]">The Polar Plate</span>
+          </Link>
+          <UserBadge onLogout={handleLogout} refreshKey={refreshKey} />
+        </div>
+      </header>
+      <main className="mx-auto max-w-2xl space-y-6 px-4 py-8 md:py-12">
+        <div>
+          <Link href={back.href} className="text-sm font-medium text-brick underline-offset-2 hover:underline">
+            &larr; {back.label}
+          </Link>
+          <h1 className="mt-3 text-4xl font-semibold text-brick">{title}</h1>
+        </div>
+        {children}
+      </main>
+    </div>
+  );
+}
+
+export default ProfileShell;

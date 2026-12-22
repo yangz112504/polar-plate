@@ -50,6 +50,20 @@
       "when": 1797889663992,
       "tag": "0006_flaky_trish_tilby",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797907672217,
+      "tag": "0007_comment_replies",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797910420401,
+      "tag": "0008_notifications",
+      "breakpoints": true
     }
   ]
 }
