@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import BackButton from "@/components/BackButton";
 import BrickPattern from "@/components/BrickPattern";
 import PolarBearMark from "@/components/PolarBearMark";
 import RatingHistory from "@/components/profile/RatingHistory";
@@ -67,9 +68,7 @@ function HistoryPage() {
 
       <main className="mx-auto max-w-2xl space-y-6 px-4 py-8 md:py-12">
         <div>
-          <Link href="/dashboard" className="text-sm font-medium text-brick underline-offset-2 hover:underline">
-            &larr; Back to the menu
-          </Link>
+          <BackButton />
           <h1 className="mt-3 text-4xl font-semibold text-brick">History</h1>
         </div>
         <StreakCard refreshKey={streakKey} />

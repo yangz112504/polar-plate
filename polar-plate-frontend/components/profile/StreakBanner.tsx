@@ -20,7 +20,7 @@ interface StreakBannerProps {
 /**
  * The brick streak banner (Step 8.1, mock-up B, SystemDesign.md #38): the happy bear with the current streak
  * on its belly, "🔥 N-day streak" big and "🏆 Best: M days" under it. The emojis are decoration, hidden from
- * screen readers. Only draws what it is given: used by the History page (StreakCard) and by profile pages.
+ * screen readers. Only draws what it is given: StreakCard loads the streak for the History page.
  */
 function StreakBanner({ streak: { current, longest }, label, nudge }: StreakBannerProps) {
   return (

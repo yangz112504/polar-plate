@@ -11,7 +11,7 @@ function MessagePage() {
   const { messageId } = useParams<{ messageId: string }>();
   const [readKey, setReadKey] = useState(0);
   return (
-    <ProfileShell title="Conversation" back={{ href: "/profile/messages", label: "Back to messages" }} refreshKey={readKey}>
+    <ProfileShell title="Conversation" backFallback="/profile/messages" refreshKey={readKey}>
       <MessageThread messageId={messageId} onRead={() => setReadKey((k) => k + 1)} />
     </ProfileShell>
   );

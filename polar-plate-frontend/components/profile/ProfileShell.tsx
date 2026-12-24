@@ -3,24 +3,26 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
+import BackButton from "@/components/BackButton";
 import BrickPattern from "@/components/BrickPattern";
 import PolarBearMark from "@/components/PolarBearMark";
 import UserBadge from "@/components/UserBadge";
 
 interface ProfileShellProps {
-  title: string;
-  /** The "back" link above the title. */
-  back: { href: string; label: string };
+  /** The page's main heading. Leave out when the content brings its own, like the username on a profile. */
+  title?: string;
+  /** Where Back goes when there is no previous page; the menu by default. */
+  backFallback?: string;
   /** Passed to the account menu: change it to refresh the unread count. */
   refreshKey?: number;
   children: ReactNode;
 }
 
 /**
- * The frame of a profile page: the brick header with the logo and account menu, a back link, the title, and
+ * The frame of a profile page: the brick header with the logo and account menu, a Back button, the title, and
  * the page's content below. Logging out removes the saved token and goes to /login.
  */
-function ProfileShell({ title, back, refreshKey, children }: ProfileShellProps) {
+function ProfileShell({ title, backFallback, refreshKey, children }: ProfileShellProps) {
   const router = useRouter();
 
   const handleLogout = () => {
@@ -45,10 +47,8 @@ function ProfileShell({ title, back, refreshKey, children }: ProfileShellProps) 
       </header>
       <main className="mx-auto max-w-2xl space-y-6 px-4 py-8 md:py-12">
         <div>
-          <Link href={back.href} className="text-sm font-medium text-brick underline-offset-2 hover:underline">
-            &larr; {back.label}
-          </Link>
-          <h1 className="mt-3 text-4xl font-semibold text-brick">{title}</h1>
+          <BackButton fallback={backFallback} />
+          {title && <h1 className="mt-3 text-4xl font-semibold text-brick">{title}</h1>}
         </div>
         {children}
       </main>

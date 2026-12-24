@@ -7,7 +7,7 @@ import withAuth from "@/components/withAuth";
 /** The inbox page: replies to you and tags of you from the last 7 days. */
 function MessagesPage() {
   return (
-    <ProfileShell title="Messages" back={{ href: "/dashboard", label: "Back to the menu" }}>
+    <ProfileShell title="Messages">
       <MessageList />
     </ProfileShell>
   );

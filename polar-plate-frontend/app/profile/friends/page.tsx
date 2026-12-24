@@ -9,7 +9,7 @@ import withAuth from "@/components/withAuth";
 function FriendsPage() {
   const [changes, setChanges] = useState(0);
   return (
-    <ProfileShell title="Friends" back={{ href: "/dashboard", label: "Back to the menu" }} refreshKey={changes}>
+    <ProfileShell title="Friends" refreshKey={changes}>
       <FriendList onChanged={() => setChanges((n) => n + 1)} />
     </ProfileShell>
   );

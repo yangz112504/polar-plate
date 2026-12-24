@@ -80,7 +80,7 @@ describe("GET /api/users/:userId/profile", () => {
     await rate(ann, "2026-11-11", "Lunch", 4);
     await rate(ann, "2026-11-12", "Lunch", 5);
   });
-  const card = () => ({ user: { id: ann.id, username: "ann", bio: "Brunch loyalist." }, friendCount: 1 });
+  const card = () => ({ user: { id: ann.id, username: "ann", bio: "Brunch loyalist." }, friendCount: 1, ratingCount: 2 });
   const streak = { current: 2, longest: 2, ratedToday: true };
 
   // toEqual on the whole body: any extra field (an email, say) fails the test.
@@ -107,8 +107,16 @@ describe("GET /api/users/:userId/profile", () => {
 
   it("bio is null when there is none, and open requests don't count as friends", async () => {
     expect((await get(sam, ivy.id, "profile")).body).toEqual({
-      user: { id: ivy.id, username: "ivy", bio: null }, friendCount: 0, relation: "none", streak: null,
+      user: { id: ivy.id, username: "ivy", bio: null }, friendCount: 0, ratingCount: 0, relation: "none", streak: null,
     });
+  });
+
+  // The count is public, like the friend count; the ratings behind it stay friends only.
+  it("ratingCount is the owner's own total: not the viewer's, not one per meal", async () => {
+    await rate(sam, "2026-11-12", "Lunch", 1); // same meal as ann, another person
+    await rate(ann, "2026-11-12", "Lunch", 3); // ann changes her rating: still one rating
+    expect((await get(sam, ann.id, "profile")).body.ratingCount).toBe(2);
+    expect((await get(ann, sam.id, "profile")).body.ratingCount).toBe(1);
   });
 });
 

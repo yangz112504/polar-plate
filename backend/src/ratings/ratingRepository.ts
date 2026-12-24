@@ -198,6 +198,15 @@ export function createRatingRepository(db: Db) {
         .where(eq(ratings.userId, userId));
       return rows.map((r) => r.day);
     },
+    /**
+     * Counts a user's ratings, for the number on their profile page.
+     * @param userId The profile's owner.
+     * @returns How many meals they have rated (changing a rating doesn't add one).
+     */
+    async countUserRatings(userId: string): Promise<number> {
+      const [{ total }] = await db.select({ total: sql<number>`count(*)::int` }).from(ratings).where(eq(ratings.userId, userId));
+      return total;
+    },
     /** @returns The user's score as a number, or null if they haven't rated. */
     async findUserRating(userId: string, mealId: string): Promise<number | null> {
       const rows = await db

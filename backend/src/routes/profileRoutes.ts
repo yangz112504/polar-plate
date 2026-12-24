@@ -16,11 +16,11 @@ const FRIENDS_ONLY = { message: "Only friends can see this" };
 
 /**
  * Builds the routes behind the profile page `/people/:userId` (Step 11, SystemDesign.md #42). Any logged-in
- * user gets the public card; the streak, history and friends list need an accepted friendship (or your own
+ * user gets the public card (name, bio, friend and rating counts); the streak, history and friends list need an accepted friendship (or your own
  * profile). The server decides that on every request, so unfriending takes effect at once.
  * @param deps.users User repository (name and bio).
  * @param deps.friends Friend repository (relation, friends list, friend count).
- * @param deps.ratings Rating repository (history, rated days).
+ * @param deps.ratings Rating repository (history, rating count, rated days).
  * @param deps.requireAuth Middleware that rejects requests without a valid token.
  * @param deps.now Clock; the streak uses the server's New York day.
  */
@@ -47,10 +47,11 @@ export function createProfileRoutes(deps: {
       return;
     }
     const { userId } = params.data;
-    // Independent lookups, sent together so the wait is one round trip instead of three.
-    const [user, friendCount, relation] = await Promise.all([
+    // Independent lookups, sent together so the wait is one round trip instead of four.
+    const [user, friendCount, ratingCount, relation] = await Promise.all([
       deps.users.findSessionUserById(userId),
       deps.friends.friendCount(userId),
+      deps.ratings.countUserRatings(userId),
       relationOf(callerId(req), userId),
     ]);
     if (!user) {
@@ -59,7 +60,7 @@ export function createProfileRoutes(deps: {
     }
     const streak = maySeeAll(relation) ? computeStreak(await deps.ratings.listRatedDays(userId), dayKey(deps.now())) : null;
     // Fields are picked one by one, so the email in `user` can never slip into the answer.
-    res.json({ user: { id: user.id, username: user.username, bio: user.bio }, friendCount, relation, streak });
+    res.json({ user: { id: user.id, username: user.username, bio: user.bio }, friendCount, ratingCount, relation, streak });
   });
 
   // A friend's rating history: same query options and shape as /api/users/me/history.

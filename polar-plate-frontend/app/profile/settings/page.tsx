@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import BackButton from "@/components/BackButton";
 import BrickPattern from "@/components/BrickPattern";
 import PolarBearMark from "@/components/PolarBearMark";
 import BioForm from "@/components/profile/BioForm";
@@ -23,11 +24,12 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 /**
- * Account settings: change username, bio and password. Same brick header as the dashboard (with the account
- * menu), then one card per form on the cream background. Later steps add History and My stats next to this.
+ * Edit profile: change bio, username and password (SystemDesign.md #43). Reached from your own profile; the
+ * address is still /profile/settings, so old links keep working. Same brick header as the dashboard (with the
+ * account menu), then one card per form on the cream background.
  * Loads the current username and bio from GET /api/users/me.
  */
-function SettingsPage() {
+function EditProfilePage() {
   const router = useRouter();
   const [username, setUsername] = useState<string | null>(null);
   const [bio, setBio] = useState<string | null>(null);
@@ -80,10 +82,8 @@ function SettingsPage() {
 
       <main className="mx-auto max-w-xl space-y-6 px-4 py-8 md:py-12">
         <div>
-          <Link href="/dashboard" className="text-sm font-medium text-brick underline-offset-2 hover:underline">
-            &larr; Back to the menu
-          </Link>
-          <h1 className="mt-3 text-4xl font-semibold text-brick">Settings</h1>
+          <BackButton />
+          <h1 className="mt-3 text-4xl font-semibold text-brick">Edit profile</h1>
         </div>
 
         {loadFailed && (
@@ -94,11 +94,11 @@ function SettingsPage() {
 
         {username !== null && (
           <>
-            <Section title="Username">
-              <UsernameForm currentUsername={username} onChanged={setUsername} />
-            </Section>
             <Section title="Bio">
               <BioForm currentBio={bio} onChanged={setBio} />
+            </Section>
+            <Section title="Username">
+              <UsernameForm currentUsername={username} onChanged={setUsername} />
             </Section>
             <Section title="Password">
               <PasswordForm />
@@ -110,4 +110,4 @@ function SettingsPage() {
   );
 }
 
-export default withAuth(SettingsPage);
+export default withAuth(EditProfilePage);

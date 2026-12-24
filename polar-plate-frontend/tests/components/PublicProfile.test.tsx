@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PublicProfile from "@/components/profile/PublicProfile";
 
-// Step 11, slice 3: the profile page /people/<id> (layout A, tabs). The server decides what a viewer may
+// Step 11, slice 3, with the Instagram-style header of Step 12: the profile page /people/<id>. The server decides what a viewer may
 // see; these tests check that the page shows it, and never asks for private data it would be refused.
 vi.mock("react-toastify", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -14,6 +14,7 @@ const STREAK = { current: 9, longest: 21, ratedToday: false };
 const profile = (relation: Relation, over: object = {}) => ({
   user: { id: "u-ann", username: "ann", bio: "Brunch loyalist." },
   friendCount: 2,
+  ratingCount: 68,
   relation,
   streak: relation === "self" || relation === "friends" ? STREAK : null,
   ...over,
@@ -52,6 +53,13 @@ function mockApi(opts: { profiles: Record<string, object>; entries?: object[]; p
   return calls;
 }
 const region = (name: string) => screen.findByRole("region", { name });
+/** The header's numbers, in order, e.g. ["68 ratings", "2 friends"]. The flame is decoration, so it is dropped. */
+const numbers = async () =>
+  within(await screen.findByRole("list", { name: "Profile numbers" }))
+    .getAllByRole("listitem")
+    .map((li) => li.textContent?.replace("🔥", "").replace(/\s+/g, " ").trim());
+/** True if `a` comes before `b` on the page. */
+const isBefore = (a: HTMLElement, b: HTMLElement) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
 const tab = (name: string) => screen.findByRole("tab", { name });
 
 beforeEach(() => localStorage.setItem("authToken", "t"));
@@ -62,13 +70,64 @@ afterEach(() => {
   localStorage.clear();
 });
 
+describe("PublicProfile: the header", () => {
+  it("has the username as the page's one main heading", async () => {
+    mockApi({ profiles: { "u-ann": profile("none") } });
+    render(<PublicProfile userId="u-ann" />);
+    // One, not two: the phone and desktop layouts must share it, or screen readers hear the name twice.
+    expect(await screen.findAllByRole("heading", { level: 1 })).toHaveLength(1);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("ann");
+  });
+
+  it("shows ratings, friends and streak, in that order, to a friend and to yourself", async () => {
+    for (const relation of ["friends", "self"] as const) {
+      mockApi({ profiles: { "u-ann": profile(relation) } });
+      const { unmount } = render(<PublicProfile userId="u-ann" />);
+      expect(await numbers()).toEqual(["68 ratings", "2 friends", "9 day streak"]);
+      unmount();
+    }
+  });
+
+  it("shows a stranger the ratings and friends counts, but no streak", async () => {
+    mockApi({ profiles: { "u-ann": profile("none") } });
+    render(<PublicProfile userId="u-ann" />);
+    expect(await numbers()).toEqual(["68 ratings", "2 friends"]);
+  });
+
+  it("uses the singular for 1, and shows zeros", async () => {
+    const one = { friendCount: 1, ratingCount: 1, streak: { current: 1, longest: 1, ratedToday: true } };
+    const zero = { friendCount: 0, ratingCount: 0, streak: { current: 0, longest: 0, ratedToday: false } };
+    mockApi({ profiles: { "u-ann": profile("friends", one) } });
+    const { unmount } = render(<PublicProfile userId="u-ann" />);
+    expect(await numbers()).toEqual(["1 rating", "1 friend", "1 day streak"]);
+    unmount();
+    mockApi({ profiles: { "u-ann": profile("friends", zero) } });
+    render(<PublicProfile userId="u-ann" />);
+    expect(await numbers()).toEqual(["0 ratings", "0 friends", "0 day streak"]);
+  });
+
+  it("puts the name first, then the numbers, the bio, and the button under the bio", async () => {
+    for (const [relation, role, name] of [["self", "link", "Edit profile"], ["none", "button", "Add ann as a friend"]] as const) {
+      mockApi({ profiles: { "u-ann": profile(relation) } });
+      const { unmount } = render(<PublicProfile userId="u-ann" />);
+      const inOrder = [
+        await screen.findByRole("heading", { level: 1 }),
+        screen.getByRole("list", { name: "Profile numbers" }),
+        screen.getByText("Brunch loyalist."),
+        screen.getByRole(role, { name }),
+      ];
+      inOrder.slice(1).forEach((el, i) => expect(isBefore(inOrder[i], el)).toBe(true));
+      unmount();
+    }
+  });
+});
+
 describe("PublicProfile: someone who is not a friend", () => {
   it("shows the card and a way to add them, explains the rest, and requests nothing private", async () => {
     const calls = mockApi({ profiles: { "u-ann": profile("none") } });
     render(<PublicProfile userId="u-ann" />);
     expect(await screen.findByRole("heading", { name: "ann" })).toBeInTheDocument();
     expect(screen.getByText("Brunch loyalist.")).toBeInTheDocument();
-    expect(screen.getByText("2 friends")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add ann as a friend" })).toBeInTheDocument();
     expect(screen.getByText("Only friends can see more")).toBeInTheDocument();
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
@@ -92,12 +151,12 @@ describe("PublicProfile: someone who is not a friend", () => {
     expect(onChanged).toHaveBeenCalledTimes(1);
   });
 
-  it("leaves the bio out when there is none, says '1 friend', and shows markup as plain text", async () => {
+  it("leaves the bio out when there is none, and shows markup as plain text", async () => {
     const user = { id: "u-ann", username: "ann", bio: null as string | null };
-    const profiles: Record<string, object> = { "u-ann": profile("none", { user, friendCount: 1 }) };
+    const profiles: Record<string, object> = { "u-ann": profile("none", { user }) };
     mockApi({ profiles });
     const { container, unmount } = render(<PublicProfile userId="u-ann" />);
-    expect(await screen.findByText("1 friend")).toBeInTheDocument();
+    await screen.findByRole("heading", { name: "ann" });
     expect(container.querySelector("[data-testid=bio]")).toBeNull();
     unmount();
     profiles["u-ann"] = profile("none", { user: { ...user, bio: "<img src=x>" } });
@@ -108,18 +167,15 @@ describe("PublicProfile: someone who is not a friend", () => {
 });
 
 describe("PublicProfile: a friend", () => {
-  it("shows streak (without a nudge), favorites, and history on the first tab", async () => {
+  it("shows favorites, and history on the first tab; the big streak banner is gone", async () => {
     mockApi({ profiles: { "u-ann": profile("friends") }, entries: [entry("fav", true), entry("one"), entry("two")] });
     render(<PublicProfile userId="u-ann" />);
-    const streak = await region("Streak");
-    expect(streak).toHaveTextContent("9-day streak");
-    expect(streak).toHaveTextContent("Best: 21 days");
-    expect(streak).not.toHaveTextContent(/rate today/i); // that nudge is for the owner
     expect(await within(await region("Favorites")).findByText("Dish fav")).toBeInTheDocument();
     expect(await tab("History")).toHaveAttribute("aria-selected", "true");
     const history = await region("History");
     expect(within(history).getByText("Dish one")).toBeInTheDocument();
     expect(within(history).queryByText("Dish fav")).not.toBeInTheDocument(); // not listed twice
+    expect(screen.queryByRole("region", { name: "Streak" })).not.toBeInTheDocument(); // it stays on the History page
   });
 
   it("is read-only: no way to pin or delete their ratings", async () => {
@@ -168,15 +224,15 @@ describe("PublicProfile: a friend", () => {
     await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
     expect(await screen.findByText("Only friends can see more")).toBeInTheDocument();
     expect(screen.queryByText("Dish one")).not.toBeInTheDocument();
-    expect(screen.queryByRole("region", { name: "Streak" })).not.toBeInTheDocument();
+    expect(await numbers()).toEqual(["68 ratings", "2 friends"]); // the streak is private too
   });
 });
 
 describe("PublicProfile: your own, and problems", () => {
-  it("shows everything on your own page, with a link to edit the bio instead of a friend button", async () => {
+  it("shows everything on your own page, with an Edit profile link instead of a friend button", async () => {
     mockApi({ profiles: { "u-ann": profile("self") }, entries: [entry("one")] });
     render(<PublicProfile userId="u-ann" />);
-    expect(await screen.findByRole("link", { name: "Edit bio" })).toHaveAttribute("href", "/profile/settings");
+    expect(await screen.findByRole("link", { name: "Edit profile" })).toHaveAttribute("href", "/profile/settings");
     expect(await screen.findByText("Dish one")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /friend/i })).not.toBeInTheDocument();
   });
