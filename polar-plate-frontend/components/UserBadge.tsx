@@ -23,10 +23,10 @@ function CountPill({ count }: { count: number }) {
 
 /**
  * The account button in the header: a colored circle with the user's first letter that opens a small
- * menu (full username, Profile, Settings, Friends, Messages, History, Log out). A dot on the circle means unread messages or friend requests. This is the "disclosure" pattern: a button with
+ * menu (full username, Profile, Notifications, History, Log out). A dot on the circle means something is waiting: unread replies and tags, or friend requests. This is the "disclosure" pattern: a button with
  * `aria-expanded` that shows or hides a panel, simpler and more robust than a full ARIA menu.
  * The menu closes on Escape (focus goes back to the button), on a click outside, when keyboard focus
- * moves out of it, when Settings is clicked, and when the route changes. Loads the user from GET /api/users/me with the saved
+ * moves out of it, when a link in it is clicked, and when the route changes. Loads the user from GET /api/users/me with the saved
  * token; if that fails the circle stays empty but Log out still works, so nobody gets stranded.
  * Side effects: requests for the user and the two counts (errors go to the console); document listeners while open.
  */
@@ -61,15 +61,10 @@ function UserBadge({ onLogout, refreshKey = 0 }: UserBadgeProps) {
 
   const unread = useBadgeCount("/api/messages/unread-count", refreshKey);
   const requests = useBadgeCount("/api/friends/requests/count", refreshKey);
-  const label = [
-    "Account menu",
-    unread > 0 && `${unread} unread ${unread === 1 ? "message" : "messages"}`,
-    requests > 0 && `${requests} friend ${requests === 1 ? "request" : "requests"}`,
-  ]
-    .filter(Boolean)
-    .join(", ");
+  const waiting = unread + requests; // both are answered on the Notifications page, so the menu shows one number
+  const label = waiting === 0 ? "Account menu" : `Account menu, ${waiting} ${waiting === 1 ? "notification" : "notifications"}`;
 
-  // A page change (e.g. after following the Settings link) should not leave the menu hanging open.
+  // A page change (e.g. after following the History link) should not leave the menu hanging open.
   useEffect(() => {
     setOpen(false);
   }, [pathname]);
@@ -129,8 +124,8 @@ function UserBadge({ onLogout, refreshKey = 0 }: UserBadgeProps) {
         >
           {avatarLetter(user?.username)}
         </span>
-        {/* Decoration only: the button's label already says the numbers. */}
-        {unread + requests > 0 && (
+        {/* Decoration only: the button's label already says the number. */}
+        {waiting > 0 && (
           <span
             data-testid="unread-dot"
             aria-hidden="true"
@@ -157,17 +152,10 @@ function UserBadge({ onLogout, refreshKey = 0 }: UserBadgeProps) {
               Profile
             </Link>
           )}
-          {/* Closes the menu itself: when already on the settings page the pathname does not change, so the route-change rule never fires. */}
-          <Link href="/profile/settings" onClick={() => setOpen(false)} className={itemClass}>
-            Settings
-          </Link>
-          <Link href="/profile/friends" onClick={() => setOpen(false)} className={`${itemClass} justify-between`}>
-            Friends
-            <CountPill count={requests} />
-          </Link>
-          <Link href="/profile/messages" onClick={() => setOpen(false)} className={`${itemClass} justify-between`}>
-            Messages
-            <CountPill count={unread} />
+          {/* Closes the menu itself: when already on the linked page the pathname does not change, so the route-change rule never fires. */}
+          <Link href="/profile/notifications" onClick={() => setOpen(false)} className={`${itemClass} justify-between`}>
+            Notifications
+            <CountPill count={waiting} />
           </Link>
           <Link href="/profile/history" onClick={() => setOpen(false)} className={itemClass}>
             History

@@ -22,7 +22,7 @@ const profile = (relation: Relation, over: object = {}) => ({
 /** One history entry; `n` makes the meal unique and is its dish. */
 const entry = (n: string, isFavorite = false) => ({
   mealId: `m-${n}`, serviceDate: "2026-11-12", hall: "Thorne", mealType: "Lunch",
-  items: [{ category: "Main Course", items: [`Dish ${n}`] }], score: 4.5, ratedAt: "2026-11-12T17:00:00.000Z", isFavorite,
+  items: [{ category: "Main Course", items: [`Dish ${n}`] }, { category: "Soup", items: [`Soup ${n}`] }], score: 4.5, ratedAt: "2026-11-12T17:00:00.000Z", isFavorite,
 });
 
 /** Fake server. `profiles` maps a user id to the answer; missing = 404. `entries` is the owner's whole history. */
@@ -60,7 +60,10 @@ const numbers = async () =>
     .map((li) => li.textContent?.replace("🔥", "").replace(/\s+/g, " ").trim());
 /** True if `a` comes before `b` on the page. */
 const isBefore = (a: HTMLElement, b: HTMLElement) => Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
-const tab = (name: string) => screen.findByRole("tab", { name });
+
+/** The list item of the rating with "Dish <n>", and its three-dot button. */
+const row = async (n: string) => (await screen.findByText(`Dish ${n}`)).closest("li")!;
+const dots = async (n: string) => within(await row(n)).getByRole("button", { name: /^Actions for Thorne Lunch/ });
 
 beforeEach(() => localStorage.setItem("authToken", "t"));
 afterEach(() => {
@@ -167,33 +170,53 @@ describe("PublicProfile: someone who is not a friend", () => {
 });
 
 describe("PublicProfile: a friend", () => {
-  it("shows favorites, and history on the first tab; the big streak banner is gone", async () => {
+  it("shows favorites, then history, without tabs; the big streak banner is gone", async () => {
     mockApi({ profiles: { "u-ann": profile("friends") }, entries: [entry("fav", true), entry("one"), entry("two")] });
     render(<PublicProfile userId="u-ann" />);
     expect(await within(await region("Favorites")).findByText("Dish fav")).toBeInTheDocument();
-    expect(await tab("History")).toHaveAttribute("aria-selected", "true");
     const history = await region("History");
+    expect(within(history).getByRole("heading", { level: 2, name: "History" })).toBeInTheDocument();
+    expect(isBefore(await region("Favorites"), history)).toBe(true);
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument(); // friends are in the pop-up: FriendsDialog.test.tsx
     expect(within(history).getByText("Dish one")).toBeInTheDocument();
     expect(within(history).queryByText("Dish fav")).not.toBeInTheDocument(); // not listed twice
     expect(screen.queryByRole("region", { name: "Streak" })).not.toBeInTheDocument(); // it stays on the History page
   });
 
-  it("is read-only: no way to pin or delete their ratings", async () => {
-    mockApi({ profiles: { "u-ann": profile("friends") }, entries: [entry("one")] });
-    render(<PublicProfile userId="u-ann" />);
-    await screen.findByText("Dish one");
-    expect(screen.queryByRole("button", { name: /actions for/i })).not.toBeInTheDocument();
+  // Step 12, slice 7: ratings on a profile get the three dots too, but only to look at the menu.
+  it("the three dots offer only the full menu, on a friend's page and on your own: no pin, no delete", async () => {
+    for (const relation of ["friends", "self"] as const) {
+      mockApi({ profiles: { "u-ann": profile(relation) }, entries: [entry("fav", true), entry("one")] });
+      const { unmount } = render(<PublicProfile userId="u-ann" />);
+      for (const n of ["fav", "one"]) {
+        await userEvent.click(await dots(n));
+        const inRow = within(await row(n));
+        expect(inRow.getAllByRole("button")).toHaveLength(2); // the dots and the one item
+        await userEvent.click(inRow.getByRole("button", { name: "View full menu" }));
+        expect(inRow.getByText(`Soup ${n}`)).toBeInTheDocument();
+      }
+      await userEvent.click(await dots("one"));
+      await userEvent.click(screen.getByRole("button", { name: "Show main dishes only" }));
+      expect(screen.queryByText("Soup one")).not.toBeInTheDocument();
+      expect(screen.getByText("Soup fav")).toBeInTheDocument(); // the other rating is left alone
+      unmount();
+    }
   });
 
-  it("the Friends tab loads their friends when opened, each linking to a profile", async () => {
-    const calls = mockApi({ profiles: { "u-ann": profile("friends") }, entries: [entry("one")] });
+  it("one three-dot menu is open at a time; Escape and a press outside close it", async () => {
+    mockApi({ profiles: { "u-ann": profile("friends") }, entries: [entry("one"), entry("two")] });
     render(<PublicProfile userId="u-ann" />);
-    await screen.findByText("Dish one");
-    expect(calls).not.toContain("GET /api/users/u-ann/friends");
-    await userEvent.click(await tab("Friends"));
-    expect(await screen.findByRole("link", { name: "fay" })).toHaveAttribute("href", "/people/u-fay");
-    expect(screen.getByRole("link", { name: "sam" })).toBeInTheDocument();
-    expect(screen.queryByText("Dish one")).not.toBeInTheDocument();
+    const items = () => screen.queryAllByRole("button", { name: "View full menu" });
+    await userEvent.click(await dots("one"));
+    await userEvent.click(await dots("two"));
+    expect(items()).toHaveLength(1);
+    expect(await dots("one")).toHaveAttribute("aria-expanded", "false");
+    await userEvent.keyboard("{Escape}");
+    expect(items()).toHaveLength(0);
+    expect(await dots("two")).toHaveFocus();
+    await userEvent.click(await dots("one"));
+    await userEvent.click(screen.getByRole("heading", { level: 1 }));
+    expect(items()).toHaveLength(0);
   });
 
   it("'Show more' adds the next ratings below, until all are shown", async () => {
@@ -207,6 +230,33 @@ describe("PublicProfile: a friend", () => {
     expect(screen.getByText("Dish 1")).toBeInTheDocument();
     expect(screen.getByText("Dish fav")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Show more" })).not.toBeInTheDocument();
+  });
+
+  // Asked for by the owner 2026-12-24: like the History page.
+  it("groups the history by day; favorites keep the date on the card", async () => {
+    const on = (serviceDate: string, e: ReturnType<typeof entry>) => ({ ...e, serviceDate });
+    const entries = [on("2026-12-20", entry("fav", true)), on("2026-12-24", entry("one")), on("2026-12-24", entry("two")), on("2026-12-23", entry("three"))];
+    mockApi({ profiles: { "u-ann": profile("friends") }, entries });
+    render(<PublicProfile userId="u-ann" />);
+    const day = within(await region("December 24, 2026"));
+    expect(day.getByText("Dish one")).toBeInTheDocument();
+    expect(day.getByText("Dish two")).toBeInTheDocument();
+    expect(day.queryByText("Dec 24, 2026")).not.toBeInTheDocument();
+    const history = within(await region("History"));
+    expect(history.getAllByRole("region")).toHaveLength(2);
+    expect(within(await region("December 23, 2026")).getByText("Dish three")).toBeInTheDocument();
+    expect(within(await region("Favorites")).getByText("Dec 20, 2026")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "December 20, 2026" })).not.toBeInTheDocument();
+  });
+
+  it("'Show more' adds to a day that was cut off, instead of showing that day twice", async () => {
+    // 20 per request, all on the same day, so the 21st belongs under the heading that is already there.
+    mockApi({ profiles: { "u-ann": profile("friends") }, entries: Array.from({ length: 21 }, (_, i) => entry(String(i + 1))) });
+    render(<PublicProfile userId="u-ann" />);
+    await screen.findByText("Dish 20");
+    await userEvent.click(screen.getByRole("button", { name: "Show more" }));
+    await screen.findByText("Dish 21");
+    expect(screen.getAllByRole("region", { name: "November 12, 2026" })).toHaveLength(1);
   });
 
   it("hides Favorites when there are none, and says when nothing was rated", async () => {
@@ -234,7 +284,8 @@ describe("PublicProfile: your own, and problems", () => {
     render(<PublicProfile userId="u-ann" />);
     expect(await screen.findByRole("link", { name: "Edit profile" })).toHaveAttribute("href", "/profile/settings");
     expect(await screen.findByText("Dish one")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /friend/i })).not.toBeInTheDocument();
+    // Not simply /friend/i: since Step 12 the "2 friends" count is a button too.
+    expect(screen.queryByRole("button", { name: /as a friend|unfriend|request/i })).not.toBeInTheDocument();
   });
 
   it("moving to another person starts fresh, without the previous one's data", async () => {

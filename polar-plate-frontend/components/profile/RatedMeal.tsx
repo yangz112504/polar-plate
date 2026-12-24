@@ -6,11 +6,12 @@ import type { HistoryEntry } from "@/lib/parseHistory";
  * Formats a meal day for display. The string is split by hand rather than passed to `new Date(string)`,
  * which would read it as UTC midnight and show the previous day in US time zones.
  * @param serviceDate The server's meal day, 'YYYY-MM-DD'.
- * @returns e.g. "Nov 12, 2026".
+ * @param month "short" for a card, "long" for a heading.
+ * @returns e.g. "Nov 12, 2026" or "November 12, 2026".
  */
-export function formatDay(serviceDate: string): string {
+export function formatDay(serviceDate: string, month: "short" | "long" = "short"): string {
   const [y, m, d] = serviceDate.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { month, day: "numeric", year: "numeric" });
 }
 
 /**
@@ -29,9 +30,13 @@ function StarIcon({ className }: { className?: string }) {
 
 interface RatedMealProps {
   entry: HistoryEntry;
+  /** False under a day heading, which already says the date. */
+  showDate?: boolean;
+  /** Level of the meal's heading: one below the heading of the group it is in. */
+  headingLevel?: 3 | 4;
   /** True to show the whole menu instead of just the main dishes. */
   expanded?: boolean;
-  /** Controls next to the score, like the owner's 3-dot menu. */
+  /** Controls next to the score: the 3-dot menu (`RatingActions`). */
   actions?: ReactNode;
   /** Extra content below the menu, like the delete question. */
   children?: ReactNode;
@@ -40,9 +45,10 @@ interface RatedMealProps {
 /**
  * One rated meal as a list item: hall, meal, day, score and the menu preview. A favorite is marked on the
  * tile itself: a brick outline and a round star "pin" badge on the corner (SystemDesign.md #34). Read-only by
- * itself; the History page passes in its actions, a friend's profile passes none.
+ * itself; what can be done with it is up to the `actions` passed in.
  */
-function RatedMeal({ entry, expanded = false, actions, children }: RatedMealProps) {
+function RatedMeal({ entry, showDate = true, headingLevel = 3, expanded = false, actions, children }: RatedMealProps) {
+  const Heading = headingLevel === 3 ? "h3" : "h4";
   return (
     <li
       className={`relative rounded-lg bg-cream-light p-4 md:p-5 ${
@@ -55,13 +61,17 @@ function RatedMeal({ entry, expanded = false, actions, children }: RatedMealProp
           <StarIcon className="h-4 w-4 text-gold" />
         </span>
       )}
-      <div className="flex items-start justify-between gap-3">
+      {/* Without the date there is only one line on the left, so it is centered next to the score. */}
+      <div className={`flex justify-between gap-3 ${showDate ? "items-start" : "items-center"}`}>
         <div className="min-w-0">
-          <h3 className="font-heading text-lg font-semibold text-ink">{`${entry.hall} ${entry.mealType}`}</h3>
-          <p className="text-sm text-ink-soft">{formatDay(entry.serviceDate)}</p>
+          <Heading className="font-heading text-lg font-semibold text-ink">{`${entry.hall} ${entry.mealType}`}</Heading>
+          {showDate && <p className="text-base font-semibold text-ink">{formatDay(entry.serviceDate)}</p>}
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <span aria-label={`Rated ${entry.score} out of 5`} className="font-semibold text-brick">
+          <span
+            aria-label={`Rated ${entry.score} out of 5`}
+            className="whitespace-nowrap rounded-lg bg-brick px-2.5 py-1 text-lg font-semibold text-cream"
+          >
             ★ {entry.score}
           </span>
           {actions}

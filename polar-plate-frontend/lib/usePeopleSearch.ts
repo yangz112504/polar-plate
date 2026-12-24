@@ -2,8 +2,10 @@ import { useEffect, useState } from "react";
 import { authFetch } from "@/lib/authFetch";
 
 export type Person = { id: string; username: string };
+/** A search result; `isFriend` means accepted, not a request that is still open. */
+export type FoundPerson = Person & { isFriend: boolean };
 /** What a search shows: nothing (null), the people found (maybe none), or an error message. */
-export type SearchResult = { people: Person[] } | { error: string } | null;
+export type SearchResult = { people: FoundPerson[] } | { error: string } | null;
 
 /** How long typing must pause before a search is sent. */
 const DEBOUNCE_MS = 200;

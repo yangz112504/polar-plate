@@ -1,11 +1,13 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import StreakBear from "@/components/StreakBear";
+import StreakFlame from "@/components/StreakFlame";
 
 // Step 8: the happy polar bear next to the avatar, with the streak number on its belly.
 // Step 8.1: the tooltip shows only the current streak (+ a nudge); the number rolls and the bear pops
 // when the streak goes up after a rating.
+// Step 12, slice 8: in the top bar the bear becomes a flame with the number beside it. The words, the roll and
+// the pop stay, so those tests are unchanged. The bear itself lives on in the History banner (StreakCard).
 
 /** Mocks GET /api/users/me/streak with the given body, or a 500 when body is null. */
 function mockStreak(body: unknown) {
@@ -58,19 +60,43 @@ const bear = () => screen.findByRole("button", { name: /streak/i });
 const hasScale = (k: Keyframe[]) => k.some((f) => String(f.transform ?? "").includes("scale"));
 const hasSlide = (k: Keyframe[]) => k.some((f) => String(f.transform ?? "").includes("translate"));
 
-describe("StreakBear", () => {
+describe("StreakFlame", () => {
   it("asks the API for the caller's streak with the saved token", async () => {
     const fetchMock = mockStreak({ current: 3, longest: 9, ratedToday: true });
-    render(<StreakBear refreshKey={0} />);
+    render(<StreakFlame refreshKey={0} />);
     await bear();
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toMatch(/\/api\/users\/me\/streak$/);
     expect(new Headers(init.headers).get("Authorization")).toBe("Bearer tok123");
   });
 
-  it("shows the current streak on the bear's belly and names only the current streak", async () => {
+  it("is a flame with the number, not a bear: gold once you rated today", async () => {
     mockStreak({ current: 5, longest: 9, ratedToday: true });
-    render(<StreakBear refreshKey={0} />);
+    render(<StreakFlame refreshKey={0} />);
+    const button = await bear();
+    expect(within(button).getByTestId("streak-flame")).toHaveAttribute("aria-hidden", "true");
+    // A solid pill, because a gold flame straight on the brick header blended in (owner, 2026-12-24).
+    expect(within(button).getByTestId("streak-pill")).toHaveClass("bg-gold");
+  });
+
+  it("is gray until you rate today, also at 0, and turns gold after rating", async () => {
+    mockStreak({ current: 0, longest: 3, ratedToday: false });
+    const { unmount } = render(<StreakFlame refreshKey={0} />);
+    const empty = await bear();
+    expect(within(empty).getByTestId("streak-flame")).toBeInTheDocument();
+    expect(within(empty).getByTestId("streak-pill")).not.toHaveClass("bg-gold");
+    unmount();
+    mockStreak({ current: 2, longest: 4, ratedToday: false });
+    const { rerender } = render(<StreakFlame refreshKey={0} />);
+    expect(within(await bear()).getByTestId("streak-pill")).not.toHaveClass("bg-gold");
+    mockStreak({ current: 3, longest: 4, ratedToday: true });
+    rerender(<StreakFlame refreshKey={1} />);
+    await waitFor(async () => expect(within(await bear()).getByTestId("streak-pill")).toHaveClass("bg-gold"));
+  });
+
+  it("shows the current streak next to the flame and names only the current streak", async () => {
+    mockStreak({ current: 5, longest: 9, ratedToday: true });
+    render(<StreakFlame refreshKey={0} />);
     const button = await bear();
     expect(button).toHaveTextContent("5");
     expect(button).toHaveAccessibleName("5-day streak");
@@ -78,13 +104,13 @@ describe("StreakBear", () => {
 
   it("adds 'Rate today to keep it' when the streak is only alive thanks to yesterday", async () => {
     mockStreak({ current: 2, longest: 4, ratedToday: false });
-    render(<StreakBear refreshKey={0} />);
+    render(<StreakFlame refreshKey={0} />);
     expect(await bear()).toHaveAccessibleName("2-day streak. Rate today to keep it");
   });
 
   it("shows 0 and invites the user to start a streak when there is none", async () => {
     mockStreak({ current: 0, longest: 3, ratedToday: false });
-    render(<StreakBear refreshKey={0} />);
+    render(<StreakFlame refreshKey={0} />);
     const button = await bear();
     expect(button).toHaveTextContent("0");
     expect(button).toHaveAccessibleName("0-day streak. Rate a meal to start a streak");
@@ -92,7 +118,7 @@ describe("StreakBear", () => {
 
   it("shows the same message as a tooltip when tapped (no best streak there)", async () => {
     mockStreak({ current: 2, longest: 4, ratedToday: false });
-    render(<StreakBear refreshKey={0} />);
+    render(<StreakFlame refreshKey={0} />);
     await userEvent.click(await bear());
     const tip = screen.getByRole("tooltip");
     expect(tip).toHaveTextContent("2-day streak. Rate today to keep it");
@@ -101,34 +127,34 @@ describe("StreakBear", () => {
 
   it("shows nothing when the request fails", async () => {
     const fetchMock = mockStreak(null);
-    const { container } = render(<StreakBear refreshKey={0} />);
+    const { container } = render(<StreakFlame refreshKey={0} />);
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();
   });
 
   it("shows nothing when the response has the wrong shape", async () => {
     const fetchMock = mockStreak({ current: "lots" });
-    const { container } = render(<StreakBear refreshKey={0} />);
+    const { container } = render(<StreakFlame refreshKey={0} />);
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(container).toBeEmptyDOMElement();
   });
 
   it("fetches again when refreshKey changes (after a rating is saved) and shows the new number", async () => {
     const fetchMock = mockStreak({ current: 2, longest: 2, ratedToday: false });
-    const { rerender } = render(<StreakBear refreshKey={0} />);
+    const { rerender } = render(<StreakFlame refreshKey={0} />);
     expect(await bear()).toHaveTextContent("2");
     mockStreak({ current: 3, longest: 3, ratedToday: true });
-    rerender(<StreakBear refreshKey={1} />);
+    rerender(<StreakFlame refreshKey={1} />);
     await waitFor(async () => expect(await bear()).toHaveAccessibleName("3-day streak"));
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
 
-describe("StreakBear: animation when the streak goes up", () => {
+describe("StreakFlame: animation when the streak goes up", () => {
   it("does not animate on the first load", async () => {
     const { animate } = fakeAnimate();
     mockStreak({ current: 5, longest: 5, ratedToday: true });
-    render(<StreakBear refreshKey={0} />);
+    render(<StreakFlame refreshKey={0} />);
     await bear();
     expect(animate).not.toHaveBeenCalled();
   });
@@ -136,10 +162,10 @@ describe("StreakBear: animation when the streak goes up", () => {
   it("rolls the number (slide) and pops the bear (scale) when the streak goes up, then shows only the new number", async () => {
     const { calls, finishAll } = fakeAnimate();
     mockStreak({ current: 2, longest: 2, ratedToday: false });
-    const { rerender } = render(<StreakBear refreshKey={0} />);
+    const { rerender } = render(<StreakFlame refreshKey={0} />);
     await bear();
     mockStreak({ current: 3, longest: 3, ratedToday: true });
-    rerender(<StreakBear refreshKey={1} />);
+    rerender(<StreakFlame refreshKey={1} />);
     await waitFor(() => expect(calls.some((c) => hasSlide(c.keyframes))).toBe(true));
     // While rolling, the old number is still drawn (it slides out as the new one slides in).
     expect(await bear()).toHaveTextContent("2");
@@ -158,10 +184,10 @@ describe("StreakBear: animation when the streak goes up", () => {
   it("holds the roll's end position and releases it only after the old number is gone", async () => {
     const { calls, finishAll } = fakeAnimate();
     mockStreak({ current: 2, longest: 2, ratedToday: false });
-    const { rerender } = render(<StreakBear refreshKey={0} />);
+    const { rerender } = render(<StreakFlame refreshKey={0} />);
     const button = await bear();
     mockStreak({ current: 3, longest: 3, ratedToday: true });
-    rerender(<StreakBear refreshKey={1} />);
+    rerender(<StreakFlame refreshKey={1} />);
     await waitFor(() => expect(calls.some((c) => hasSlide(c.keyframes))).toBe(true));
     const roll = calls.find((c) => hasSlide(c.keyframes))!;
     expect(roll.options.fill).toBe("forwards");
@@ -177,9 +203,9 @@ describe("StreakBear: animation when the streak goes up", () => {
   it("does not animate when the streak stays the same (a second rating on the same day)", async () => {
     const { animate } = fakeAnimate();
     const fetchMock = mockStreak({ current: 3, longest: 3, ratedToday: true });
-    const { rerender } = render(<StreakBear refreshKey={0} />);
+    const { rerender } = render(<StreakFlame refreshKey={0} />);
     await bear();
-    rerender(<StreakBear refreshKey={1} />);
+    rerender(<StreakFlame refreshKey={1} />);
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
     expect(animate).not.toHaveBeenCalled();
   });
@@ -187,10 +213,10 @@ describe("StreakBear: animation when the streak goes up", () => {
   it("does not animate when the streak goes down", async () => {
     const { animate } = fakeAnimate();
     mockStreak({ current: 3, longest: 3, ratedToday: true });
-    const { rerender } = render(<StreakBear refreshKey={0} />);
+    const { rerender } = render(<StreakFlame refreshKey={0} />);
     await bear();
     mockStreak({ current: 2, longest: 3, ratedToday: false });
-    rerender(<StreakBear refreshKey={1} />);
+    rerender(<StreakFlame refreshKey={1} />);
     await waitFor(async () => expect(await bear()).toHaveTextContent("2"));
     expect(animate).not.toHaveBeenCalled();
   });
@@ -199,10 +225,10 @@ describe("StreakBear: animation when the streak goes up", () => {
     reducedMotion(true);
     const { animate } = fakeAnimate();
     mockStreak({ current: 2, longest: 2, ratedToday: false });
-    const { rerender } = render(<StreakBear refreshKey={0} />);
+    const { rerender } = render(<StreakFlame refreshKey={0} />);
     await bear();
     mockStreak({ current: 3, longest: 3, ratedToday: true });
-    rerender(<StreakBear refreshKey={1} />);
+    rerender(<StreakFlame refreshKey={1} />);
     await waitFor(async () => expect(await bear()).toHaveAccessibleName("3-day streak"));
     expect(await bear()).not.toHaveTextContent("2");
     expect(animate).not.toHaveBeenCalled();
@@ -210,10 +236,10 @@ describe("StreakBear: animation when the streak goes up", () => {
 
   it("just shows the new number in browsers without element.animate", async () => {
     mockStreak({ current: 2, longest: 2, ratedToday: false });
-    const { rerender } = render(<StreakBear refreshKey={0} />);
+    const { rerender } = render(<StreakFlame refreshKey={0} />);
     await bear();
     mockStreak({ current: 3, longest: 3, ratedToday: true });
-    rerender(<StreakBear refreshKey={1} />);
+    rerender(<StreakFlame refreshKey={1} />);
     await waitFor(async () => expect(await bear()).toHaveTextContent("3"));
     expect(await bear()).not.toHaveTextContent("2");
   });

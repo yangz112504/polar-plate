@@ -105,11 +105,12 @@ describe("UserBadge: the dropdown", () => {
     renderBadge();
     await screen.findByText("Z");
     expect(trigger()).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("link", { name: "Settings" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Notifications" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Log out" })).not.toBeInTheDocument();
   });
 
-  it("opens on click, with the full username, a Settings link and Log out", async () => {
+  // Step 12, slice 6: Settings (now "Edit profile" on your profile), Friends and Messages left the menu.
+  it("opens on click, with the full username, then Profile, Notifications, History and Log out", async () => {
     mockMe("zai");
     const user = userEvent.setup();
     renderBadge();
@@ -118,7 +119,11 @@ describe("UserBadge: the dropdown", () => {
     expect(trigger()).toHaveAttribute("aria-expanded", "true");
     const menu = screen.getByTestId("user-menu");
     expect(within(menu).getByText("zai")).toBeInTheDocument();
-    expect(within(menu).getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/profile/settings");
+    expect(within(menu).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
+      ["Profile", `/people/${ID}`],
+      ["Notifications", "/profile/notifications"],
+      ["History", "/profile/history"],
+    ]);
     expect(within(menu).getByRole("button", { name: "Log out" })).toBeInTheDocument();
   });
 
@@ -176,25 +181,25 @@ describe("UserBadge: the dropdown", () => {
     expect(screen.queryByTestId("user-menu")).not.toBeInTheDocument();
   });
 
-  it("closes when the route changes (e.g. after following the Settings link)", async () => {
+  it("closes when the route changes (e.g. after following the History link)", async () => {
     mockMe("zai");
     const user = userEvent.setup();
     const { rerender } = renderBadge();
     await screen.findByText("Z");
     await user.click(trigger());
-    nav.pathname = "/profile/settings";
+    nav.pathname = "/profile/history";
     rerender(<UserBadge onLogout={() => {}} />);
     await waitFor(() => expect(screen.queryByTestId("user-menu")).not.toBeInTheDocument());
   });
 
-  // The pathname does not change when you are already on /profile/settings, so the route-change rule never fires.
-  it("closes when Settings is clicked, even if the route does not change", async () => {
+  // The pathname does not change when you are already on /profile/notifications, so the route-change rule never fires.
+  it("closes when Notifications is clicked, even if the route does not change", async () => {
     mockMe("zai");
     const user = userEvent.setup();
     renderBadge();
     await screen.findByText("Z");
     await user.click(trigger());
-    await user.click(screen.getByRole("link", { name: "Settings" }));
+    await user.click(screen.getByRole("link", { name: "Notifications" }));
     expect(screen.queryByTestId("user-menu")).not.toBeInTheDocument();
   });
 

@@ -111,7 +111,7 @@ export function createUserRoutes(deps: { auth: AuthService; users: UserRepositor
     res.json({ user: { id: userId, username, email, bio, createdAt } });
   });
 
-  // Username search for @mentions and the Friends page, friends first. Returns only id and username.
+  // Username search for @mentions and the People tab, friends first. Returns only id, username and the friend mark.
   router.get("/api/users/search", deps.requireAuth, searchLimiter, async (req, res) => {
     const query = searchQuery.safeParse(req.query);
     if (!query.success) {

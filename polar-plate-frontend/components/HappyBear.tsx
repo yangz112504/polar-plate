@@ -1,35 +1,20 @@
-import { useId, type Ref } from "react";
-
-/** How far (in SVG units) the belly number rolls: one "slot" of the slot machine. */
-export const ROLL_DISTANCE = 14;
-
 interface HappyBearProps {
   /** The number on the belly (the current streak). */
   value: number;
-  /**
-   * While the number is rolling: the old value. It is drawn in the slot above the new one, and the
-   * caller slides `rollRef` up by ROLL_DISTANCE so the old number leaves and the new one arrives.
-   */
-  rollFrom?: number | null;
   /** Size classes for the SVG, e.g. "h-11 w-10". */
   className?: string;
-  /** The whole drawing (the streak bear "pops" it). */
-  svgRef?: Ref<SVGSVGElement>;
-  /** The group holding the belly number(s) (the streak bear slides it). */
-  rollRef?: Ref<SVGGElement>;
 }
 
 /**
- * Draws one belly number. Smaller type for 3+ digits so it still fits on the belly.
+ * Draws the belly number. Smaller type for 3+ digits so it still fits on the belly.
  * @param value The number.
- * @param y Vertical center in SVG units.
  */
-function BellyNumber({ value, y }: { value: number; y: number }) {
+function BellyNumber({ value }: { value: number }) {
   const digits = String(value);
   return (
     <text
       x="20"
-      y={y}
+      y="34"
       textAnchor="middle"
       dominantBaseline="central"
       fill="#9B2822"
@@ -43,17 +28,15 @@ function BellyNumber({ value, y }: { value: number; y: number }) {
 }
 
 /**
- * The happy polar bear with a number on its belly (Step 8). Purely a drawing: used small in the
- * dashboard header (StreakBear) and large on the History page (StreakCard). Same shapes and colors as
+ * The happy polar bear with a number on its belly (Step 8). Purely a drawing, used in
+ * the streak banner on the History page (StreakBanner). Same shapes and colors as
  * the header logo (PolarBearMark), plus a smile, closed happy eyes and a belly patch. Hidden from
  * screen readers; the caller gives the accessible text.
  * @param props See HappyBearProps.
  */
-function HappyBear({ value, rollFrom = null, className, svgRef, rollRef }: HappyBearProps) {
-  // useId gives ":r0:"-style ids; colons would break the url(#...) reference, so strip them.
-  const clipId = `belly-${useId().replace(/:/g, "")}`;
+function HappyBear({ value, className }: HappyBearProps) {
   return (
-    <svg ref={svgRef} viewBox="0 0 40 44" aria-hidden="true" className={className}>
+    <svg viewBox="0 0 40 44" aria-hidden="true" className={className}>
       {/* Ears */}
       <circle cx="9" cy="7" r="4" fill="#F6F0E4" />
       <circle cx="31" cy="7" r="4" fill="#F6F0E4" />
@@ -70,23 +53,9 @@ function HappyBear({ value, rollFrom = null, className, svgRef, rollRef }: Happy
       {/* Rosy cheeks */}
       <circle cx="11.5" cy="17" r="1.6" fill="#9B2822" opacity=".3" />
       <circle cx="28.5" cy="17" r="1.6" fill="#9B2822" opacity=".3" />
-      {/* Belly patch; the numbers are clipped to it so a rolling number disappears at its edge */}
-      <clipPath id={clipId}>
-        <ellipse cx="20" cy="34" rx="9" ry="7.5" />
-      </clipPath>
+      {/* Belly patch */}
       <ellipse cx="20" cy="34" rx="9" ry="7.5" fill="#FBF7EE" stroke="#E7DBC3" strokeWidth="1" />
-      <g clipPath={`url(#${clipId})`}>
-        <g ref={rollRef}>
-          {rollFrom === null ? (
-            <BellyNumber value={value} y={34} />
-          ) : (
-            <>
-              <BellyNumber value={rollFrom} y={34} />
-              <BellyNumber value={value} y={34 + ROLL_DISTANCE} />
-            </>
-          )}
-        </g>
-      </g>
+      <BellyNumber value={value} />
     </svg>
   );
 }

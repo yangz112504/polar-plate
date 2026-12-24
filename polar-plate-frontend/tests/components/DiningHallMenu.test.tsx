@@ -65,6 +65,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
   localStorage.clear();
+  window.history.replaceState({}, "", "/"); // the open tab is kept in the address (Step 12), so don't pass it on
 });
 
 /** The scrollable part of the page: only the menu sections live in it. */
@@ -78,7 +79,7 @@ describe("header", () => {
     expect(screen.getByText("Monday, November 16")).toBeInTheDocument();
   });
 
-  it("shows the streak bear in the header (Step 8)", async () => {
+  it("shows the streak in the header (Step 8)", async () => {
     mockApi();
     render(<DiningHallMenu />);
     expect(await screen.findByRole("button", { name: "4-day streak" })).toHaveTextContent("4");
@@ -455,7 +456,7 @@ describe("Menu / Campus stats switch", () => {
     render(<DiningHallMenu />);
     await screen.findByRole("heading", { level: 1 });
     const tabs = within(pageTabs()).getAllByRole("tab");
-    expect(tabs.map((t) => t.textContent)).toEqual(["Menu", "Campus stats"]);
+    expect(tabs.map((t) => t.textContent)).toEqual(["Menu", "Campus stats", "People"]);
     expect(tabs[0]).toHaveAttribute("aria-selected", "true");
   });
 

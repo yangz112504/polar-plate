@@ -3,12 +3,15 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import FriendButton, { type Relation } from "@/components/FriendButton";
-import RatedMeal from "@/components/profile/RatedMeal";
-import SegmentedTabs from "@/components/SegmentedTabs";
+import Avatar from "@/components/profile/Avatar";
+import FriendsDialog from "@/components/profile/FriendsDialog";
+import RatedMeal, { formatDay } from "@/components/profile/RatedMeal";
+import RatingActions from "@/components/profile/RatingActions";
+import RatingGroup from "@/components/profile/RatingGroup";
 import { authFetch } from "@/lib/authFetch";
-import { avatarColors, avatarLetter } from "@/lib/avatar";
+import { groupByDay } from "@/lib/groupByDay";
+import type { HistoryEntry } from "@/lib/parseHistory";
 import type { StreakData } from "@/lib/parseStreak";
-import type { Person } from "@/lib/usePeopleSearch";
 import { useUserHistory } from "@/lib/useUserHistory";
 
 /** What GET /api/users/:userId/profile returns. The streak is null unless you may see everything. */
@@ -21,126 +24,69 @@ type ProfileData = {
 };
 
 /**
- * A user's letter avatar. Decoration only: the name always stands next to it.
- * @param className Size and text size classes.
+ * One rating on a profile. Its three dots only show or hide the full menu; pin and delete are on your History page.
+ * @param inDay True under a day heading, which already says the date.
  */
-function Avatar({ person, className }: { person: Person; className: string }) {
-  const { bg, fg } = avatarColors(person.id);
+function ProfileMeal({ entry, inDay = false }: { entry: HistoryEntry; inDay?: boolean }) {
+  const [expanded, setExpanded] = useState(false);
   return (
-    <span
-      aria-hidden="true"
-      style={{ backgroundColor: bg, color: fg }}
-      className={`flex flex-none items-center justify-center rounded-full font-heading font-semibold ${className}`}
-    >
-      {avatarLetter(person.username)}
-    </span>
+    <RatedMeal
+      entry={entry}
+      showDate={!inDay}
+      headingLevel={inDay ? 4 : 3}
+      expanded={expanded}
+      actions={<RatingActions entry={entry} expanded={expanded} onToggleExpanded={() => setExpanded((e) => !e)} />}
+    />
   );
 }
 
 /**
- * The Friends tab: the accepted friends of a user, each linking to their profile. Loads when the tab opens.
- * Side effects: GET /api/users/:userId/friends.
- */
-function FriendsOf({ userId }: { userId: string }) {
-  const [friends, setFriends] = useState<Person[] | null>(null);
-  const [failed, setFailed] = useState(false);
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
-
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      try {
-        const res = await authFetch(`${frontEndUrl}/api/users/${userId}/friends`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (!cancelled) setFriends(data.friends);
-      } catch (err) {
-        console.error("Error loading friends:", err instanceof Error ? err.message : err);
-        if (!cancelled) setFailed(true);
-      }
-    }
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, frontEndUrl]);
-
-  if (failed) return <p className="text-ink-soft">Couldn&apos;t load the friends list.</p>;
-  if (!friends) return <p className="text-ink-soft">Loading friends...</p>;
-  if (friends.length === 0) return <p className="text-ink-soft">No friends yet.</p>;
-  return (
-    <ul className="grid gap-2.5 sm:grid-cols-2">
-      {friends.map((f) => (
-        <li key={f.id}>
-          <Link
-            href={`/people/${f.id}`}
-            className="flex min-h-11 items-center gap-3 rounded-xl border border-line bg-white px-3 py-2.5 font-semibold shadow-[0_1px_2px_rgba(35,31,32,0.08)]
-                       transition-colors hover:bg-panel focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brick"
-          >
-            <Avatar person={f} className="h-9 w-9 text-lg" />
-            <span className="min-w-0 [overflow-wrap:anywhere]">{f.username}</span>
-          </Link>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-/**
- * What only friends (and you) see below the header: favorites, then History / Friends tabs. The server lists
- * favorites first, so they arrive with the first ratings and need no request of their own. The history is
- * kept here rather than in its tab, so switching tabs doesn't lose what was loaded.
+ * What only friends (and you) see below the header: favorites, then the history. The server lists favorites
+ * first, so they arrive with the first ratings and need no request of their own.
  */
 function PrivatePart({ userId }: { userId: string }) {
   const { entries, total, status, hasMore, loadMore } = useUserHistory(userId);
-  const [tab, setTab] = useState("History");
   const favorites = entries.filter((e) => e.isFavorite);
   const others = entries.filter((e) => !e.isFavorite);
 
   return (
     <>
       {favorites.length > 0 && (
-        <section aria-labelledby="favorites-heading">
-          <h2 id="favorites-heading" className="mb-4 text-2xl font-semibold text-brick">
-            Favorites
-          </h2>
-          <ul className="space-y-4">
-            {favorites.map((e) => (
-              <RatedMeal key={e.mealId} entry={e} />
-            ))}
-          </ul>
-        </section>
+        <RatingGroup title="Favorites" level={2}>
+          {favorites.map((e) => (
+            <ProfileMeal key={e.mealId} entry={e} />
+          ))}
+        </RatingGroup>
       )}
-      <SegmentedTabs label="Profile sections" options={["History", "Friends"]} value={tab} onChange={setTab} />
-      <section aria-label={tab}>
-        {tab === "Friends" ? (
-          <FriendsOf userId={userId} />
-        ) : (
-          <div className="space-y-4">
-            {others.length > 0 && (
-              <ul className="space-y-4">
-                {others.map((e) => (
-                  <RatedMeal key={e.mealId} entry={e} />
-                ))}
-              </ul>
-            )}
-            {status === "ready" && others.length === 0 && !hasMore && (
-              <p className="text-ink-soft">{total === 0 ? "No ratings yet." : "No other ratings yet."}</p>
-            )}
-            {status === "loading" && <p className="text-ink-soft">Loading ratings...</p>}
-            {status === "failed" && <p className="text-ink-soft">Couldn&apos;t load the ratings.</p>}
-            {(status === "failed" || (status === "ready" && hasMore)) && (
-              <button
-                type="button"
-                onClick={loadMore}
-                className="min-h-11 cursor-pointer rounded-md border border-brick px-5 font-medium text-brick transition-colors hover:bg-brick/10
-                           focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brick"
-              >
-                {status === "failed" ? "Try again" : "Show more"}
-              </button>
-            )}
-          </div>
-        )}
+      <section aria-labelledby="history-heading">
+        <h2 id="history-heading" className="mb-4 text-2xl font-semibold text-brick">
+          History
+        </h2>
+        <div className="space-y-6">
+          {/* Always newest first here, so the days can be headings. */}
+          {groupByDay(others).map(({ day, entries: meals }) => (
+            <RatingGroup key={day} title={formatDay(day, "long")} level={3}>
+              {meals.map((e) => (
+                <ProfileMeal key={e.mealId} entry={e} inDay />
+              ))}
+            </RatingGroup>
+          ))}
+          {status === "ready" && others.length === 0 && !hasMore && (
+            <p className="text-ink-soft">{total === 0 ? "No ratings yet." : "No other ratings yet."}</p>
+          )}
+          {status === "loading" && <p className="text-ink-soft">Loading ratings...</p>}
+          {status === "failed" && <p className="text-ink-soft">Couldn&apos;t load the ratings.</p>}
+          {(status === "failed" || (status === "ready" && hasMore)) && (
+            <button
+              type="button"
+              onClick={loadMore}
+              className="min-h-11 cursor-pointer rounded-md border border-brick px-5 font-medium text-brick transition-colors hover:bg-brick/10
+                         focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brick"
+            >
+              {status === "failed" ? "Try again" : "Show more"}
+            </button>
+          )}
+        </div>
       </section>
     </>
   );
@@ -152,15 +98,32 @@ function PrivatePart({ userId }: { userId: string }) {
  * @param value The number.
  * @param label What is counted, already in singular or plural.
  * @param icon An emoji before the number. Decoration only, hidden from screen readers.
+ * @param onOpen Makes the number a button that opens a pop-up. Without it, it is plain text.
  */
-function Count({ value, label, icon }: { value: number; label: string; icon?: string }) {
-  return (
-    <li className="flex flex-col items-center leading-tight sm:flex-row sm:gap-1.5">
+function Count({ value, label, icon, onOpen }: { value: number; label: string; icon?: string; onOpen?: () => void }) {
+  const layout = "flex flex-col items-center leading-tight sm:flex-row sm:gap-1.5";
+  const content = (
+    <>
       <span className="whitespace-nowrap text-lg font-semibold tabular-nums">
         {icon && <span aria-hidden="true">{icon} </span>}
         {value}
       </span>{" "}
       <span className="whitespace-nowrap text-[15px] text-ink-soft sm:text-base">{label}</span>
+    </>
+  );
+  if (!onOpen) return <li className={layout}>{content}</li>;
+  return (
+    <li>
+      {/* The invisible ::after makes the touch area larger without moving the numbers around it. */}
+      <button
+        type="button"
+        aria-haspopup="dialog"
+        onClick={onOpen}
+        className={`${layout} relative cursor-pointer rounded-sm underline-offset-4 after:absolute after:-inset-x-2 after:-inset-y-2.5 hover:underline
+                    focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-brick`}
+      >
+        {content}
+      </button>
     </li>
   );
 }
@@ -169,6 +132,8 @@ interface ProfileHeaderProps {
   data: ProfileData;
   /** Called with the new relation after the friend button changed it. */
   onRelationChanged: (relation: Relation) => void;
+  /** Opens the friends pop-up. Missing for strangers, who may see the count but not the list. */
+  onOpenFriends?: () => void;
 }
 
 /**
@@ -177,7 +142,7 @@ interface ProfileHeaderProps {
  * in a column on its right, centered as a block. One set of elements serves both, moved by the grid, so the
  * name is only announced once. The streak is missing when the server didn't send it (not a friend).
  */
-function ProfileHeader({ data, onRelationChanged }: ProfileHeaderProps) {
+function ProfileHeader({ data, onRelationChanged, onOpenFriends }: ProfileHeaderProps) {
   const { user, friendCount, ratingCount, relation, streak } = data;
   return (
     // Spacing is margins, not a row gap: a gap would also appear around the empty row of a missing bio.
@@ -190,7 +155,7 @@ function ProfileHeader({ data, onRelationChanged }: ProfileHeaderProps) {
       />
       <ul aria-label="Profile numbers" className="mt-4 flex justify-around gap-2 sm:col-start-2 sm:mt-3 sm:justify-start sm:gap-7">
         <Count value={ratingCount} label={ratingCount === 1 ? "rating" : "ratings"} />
-        <Count value={friendCount} label={friendCount === 1 ? "friend" : "friends"} />
+        <Count value={friendCount} label={friendCount === 1 ? "friend" : "friends"} onOpen={onOpenFriends} />
         {streak && <Count value={streak.current} label="day streak" icon="🔥" />}
       </ul>
       {user.bio && (
@@ -226,6 +191,7 @@ function Profile({ userId, onChanged }: PublicProfileProps) {
   const [data, setData] = useState<ProfileData | null>(null);
   const [problem, setProblem] = useState<"missing" | "failed" | null>(null);
   const [reloadKey, setReloadKey] = useState(0); // bumped after a friend change
+  const [friendsOpen, setFriendsOpen] = useState(false);
   const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
 
   useEffect(() => {
@@ -263,21 +229,29 @@ function Profile({ userId, onChanged }: PublicProfileProps) {
     setReloadKey((k) => k + 1);
     onChanged?.();
   };
+  /** Lowers the count after an unfriend in the pop-up. No reload: the server just confirmed exactly this change. */
+  const countUnfriended = () => setData((current) => current && { ...current, friendCount: current.friendCount - 1 });
+  const maySeeAll = relation === "self" || relation === "friends";
 
   return (
-    <div className="space-y-6">
-      <ProfileHeader data={data} onRelationChanged={changeRelation} />
-      {relation === "self" || relation === "friends" ? (
-        <PrivatePart userId={userId} />
-      ) : (
-        <div className="rounded-xl border border-line bg-cream-light px-4 py-6 text-center">
-          <p className="font-heading text-xl font-semibold">Only friends can see more</p>
-          <p className="mt-1 text-ink-soft [overflow-wrap:anywhere]">
-            Become friends to see {user.username}&apos;s streak, favorites, history and friends.
-          </p>
-        </div>
+    <>
+      <div className="space-y-6">
+        <ProfileHeader data={data} onRelationChanged={changeRelation} onOpenFriends={maySeeAll ? () => setFriendsOpen(true) : undefined} />
+        {maySeeAll ? (
+          <PrivatePart userId={userId} />
+        ) : (
+          <div className="rounded-xl border border-line bg-cream-light px-4 py-6 text-center">
+            <p className="font-heading text-xl font-semibold">Only friends can see more</p>
+            <p className="mt-1 text-ink-soft [overflow-wrap:anywhere]">
+              Become friends to see {user.username}&apos;s streak, favorites, history and friends.
+            </p>
+          </div>
+        )}
+      </div>
+      {friendsOpen && maySeeAll && (
+        <FriendsDialog userId={userId} isOwn={relation === "self"} onClose={() => setFriendsOpen(false)} onUnfriended={countUnfriended} />
       )}
-    </div>
+    </>
   );
 }
 
@@ -287,8 +261,8 @@ function Profile({ userId, onChanged }: PublicProfileProps) {
  * who sees what; this only avoids asking for data it would refuse.
  *
  * The `key` makes React build a fresh component for another person, so nothing of the previous one (loaded
- * ratings, open tab) can stay on screen.
- * Side effects: GET /api/users/:userId/profile, plus history and friends when allowed.
+ * ratings, open pop-up) can stay on screen.
+ * Side effects: GET /api/users/:userId/profile, plus the history when allowed (and friends, once the pop-up opens).
  */
 function PublicProfile(props: PublicProfileProps) {
   return <Profile key={props.userId} {...props} />;

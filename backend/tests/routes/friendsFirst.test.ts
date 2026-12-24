@@ -90,6 +90,18 @@ describe("GET /api/users/search puts friends first", () => {
     expect(await search("bob")).toEqual(["bob1", "bob2", "bob3"]);
   });
 
+  // Step 12, slice 4: the People tab shows a "Friend" tag.
+  it("marks accepted friends only, not open requests in either direction", async () => {
+    await befriend(await addUser("bob1"));
+    await friends.request(annId, await addUser("bob2"));
+    await friends.request(await addUser("bob3"), annId);
+    await addUser("bob4");
+    const res = await request(app).get("/api/users/search").query({ q: "bob" }).set(asAnn());
+    expect(res.body.users.map((u: { username: string; isFriend: boolean }) => [u.username, u.isFriend])).toEqual([
+      ["bob1", true], ["bob2", false], ["bob3", false], ["bob4", false],
+    ]);
+  });
+
   it("friends whose names don't match are not suggested", async () => {
     await befriend(await addUser("cat"));
     await addUser("bob1");

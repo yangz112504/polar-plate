@@ -4,7 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import { toast } from "react-toastify";
 import ConfirmPrompt from "@/components/profile/ConfirmPrompt";
 import RatedMeal, { formatDay } from "@/components/profile/RatedMeal";
+import RatingActions from "@/components/profile/RatingActions";
+import RatingGroup from "@/components/profile/RatingGroup";
 import { authFetch } from "@/lib/authFetch";
+import { groupByDay } from "@/lib/groupByDay";
 import { parseHistory, type HistoryEntry, type HistoryPage } from "@/lib/parseHistory";
 
 /** Ratings per page. */
@@ -15,20 +18,16 @@ const ERROR_TOAST = { autoClose: 4000 };
 
 type Sort = "newest" | "oldest" | "highest" | "lowest";
 
-const menuItemClass =
-  "flex min-h-11 w-full cursor-pointer items-center rounded-md px-3 text-left text-[15px] font-medium text-ink " +
-  "transition-colors hover:bg-panel focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brick";
-
 interface HistoryRowProps {
   entry: HistoryEntry;
+  /** False under a day heading, which already says the date. */
+  showDate: boolean;
   /** True when the whole menu is shown instead of just the main dishes. */
   expanded: boolean;
-  menuOpen: boolean;
   /** True while the "delete this rating?" question is showing. */
   confirming: boolean;
   /** True while a request for this row is in flight. */
   busy: boolean;
-  onToggleMenu: () => void;
   onToggleFavorite: () => void;
   onToggleExpanded: () => void;
   onAskDelete: () => void;
@@ -38,45 +37,24 @@ interface HistoryRowProps {
 
 /**
  * One rated meal (`RatedMeal`) with the owner's 3-dot menu: pin to favorites, view full menu, delete rating.
- * The menu is a disclosure button (`aria-expanded`), like the account menu.
  */
 function HistoryRow(props: HistoryRowProps) {
-  const { entry, expanded, menuOpen, confirming, busy } = props;
+  const { entry, showDate, expanded, confirming, busy } = props;
   const name = `${entry.hall} ${entry.mealType}`;
 
   const actions = (
-    // data-menu-root lets the page tell "a press inside this menu" from "a press outside".
-    <span className="relative" data-menu-root={entry.mealId}>
-      <button
-        type="button"
-        id={`menu-trigger-${entry.mealId}`}
-        aria-label={`Actions for ${name} on ${formatDay(entry.serviceDate)}`}
-        aria-expanded={menuOpen}
-        disabled={busy}
-        onClick={props.onToggleMenu}
-        className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-full text-xl leading-none text-ink
-                   hover:bg-panel disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brick"
-      >
-        <span aria-hidden="true">⋮</span>
-      </button>
-      {menuOpen && (
-        <div className="absolute right-0 top-full z-20 mt-1 w-56 rounded-lg border border-line bg-cream-light p-1.5 shadow-lg">
-          <button type="button" onClick={props.onToggleFavorite} className={menuItemClass}>
-            {entry.isFavorite ? "Remove from favorites" : "Pin to favorites"}
-          </button>
-          <button type="button" onClick={props.onToggleExpanded} className={menuItemClass}>
-            {expanded ? "Show main dishes only" : "View full menu"}
-          </button>
-          <button type="button" onClick={props.onAskDelete} className={`${menuItemClass} text-brick`}>
-            Delete rating
-          </button>
-        </div>
-      )}
-    </span>
+    <RatingActions
+      entry={entry}
+      expanded={expanded}
+      disabled={busy}
+      onToggleExpanded={props.onToggleExpanded}
+      onToggleFavorite={props.onToggleFavorite}
+      onAskDelete={props.onAskDelete}
+    />
   );
 
   return (
-    <RatedMeal entry={entry} expanded={expanded} actions={actions}>
+    <RatedMeal entry={entry} showDate={showDate} expanded={expanded} actions={actions}>
       {confirming && (
         <div className="mt-4">
           <ConfirmPrompt label="Confirm delete rating" busy={busy} onConfirm={props.onConfirmDelete} onCancel={props.onCancelDelete}>
@@ -90,7 +68,7 @@ function HistoryRow(props: HistoryRowProps) {
 
 /**
  * The user's rating history: sortable, 20 per page. Favorites (max 3) come first from the server, so they
- * appear only on page 1. Each row has a 3-dot menu: pin/unpin a favorite, view the full menu, delete the
+ * appear only on page 1, under their own heading. Sorted by date, the rest is grouped by day. Each row has a 3-dot menu: pin/unpin a favorite, view the full menu, delete the
  * rating. After any change the page is simply re-fetched, so what is shown always matches the server.
  * Side effects: GET /api/users/me/history on mount and whenever sort, page or a change requires it;
  * PUT/DELETE /api/favorites/:mealId and DELETE /api/ratings/:mealId; error toasts with the server's message.
@@ -101,11 +79,11 @@ function RatingHistory({ onRatingDeleted }: { onRatingDeleted?: () => void } = {
   const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
   const [sort, setSort] = useState<Sort>("newest");
   const [page, setPage] = useState(0);
-  const [data, setData] = useState<HistoryPage | null>(null);
+  // `sort` is the order these entries are in. It lags behind the one just picked until the answer arrives.
+  const [data, setData] = useState<(HistoryPage & { sort: Sort }) | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0); // bumped to re-fetch after a change
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
-  const [menuFor, setMenuFor] = useState<string | null>(null);
   const [confirmFor, setConfirmFor] = useState<string | null>(null);
   // Meals with a request still out. A set, not one id: two rows can be changing at once, and the first to
   // finish must not re-enable the other (that allowed a duplicate request).
@@ -129,7 +107,7 @@ function RatingHistory({ onRatingDeleted }: { onRatingDeleted?: () => void } = {
         // Deleting the last row of a page leaves it empty: step back to the previous page.
         if (parsed.entries.length === 0 && page > 0) setPage(page - 1);
         else {
-          setData(parsed);
+          setData({ ...parsed, sort });
           setLoadFailed(false);
         }
       } catch (err) {
@@ -142,26 +120,6 @@ function RatingHistory({ onRatingDeleted }: { onRatingDeleted?: () => void } = {
       cancelled = true;
     };
   }, [frontEndUrl, sort, page, reloadKey]);
-
-  // While a row's menu is open: Escape closes it (focus returns to its button), and so does a press outside it.
-  useEffect(() => {
-    if (!menuFor) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setMenuFor(null);
-        document.getElementById(`menu-trigger-${menuFor}`)?.focus();
-      }
-    };
-    const onPointerDown = (e: PointerEvent) => {
-      if (!(e.target as Element).closest(`[data-menu-root="${menuFor}"]`)) setMenuFor(null);
-    };
-    document.addEventListener("keydown", onKeyDown);
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      document.removeEventListener("pointerdown", onPointerDown);
-    };
-  }, [menuFor]);
 
   /**
    * Sends one change for a meal (pin, unpin or delete), then re-fetches the page so the order and favorites
@@ -227,6 +185,31 @@ function RatingHistory({ onRatingDeleted }: { onRatingDeleted?: () => void } = {
     "min-h-11 cursor-pointer rounded-md border border-brick px-5 font-medium text-brick transition-colors hover:bg-brick/10 " +
     "disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brick";
 
+  const favorites = data.entries.filter((e) => e.isFavorite);
+  const others = data.entries.filter((e) => !e.isFavorite);
+  /**
+   * One rating with its menu and delete question.
+   * @param entry The rating.
+   * @param showDate False under a day heading.
+   */
+  const row = (entry: HistoryEntry, showDate: boolean) => (
+    <HistoryRow
+      key={entry.mealId}
+      entry={entry}
+      showDate={showDate}
+      expanded={expanded.has(entry.mealId)}
+      confirming={confirmFor === entry.mealId}
+      busy={busyIds.has(entry.mealId)}
+      onToggleFavorite={() => send(entry.mealId, `/api/favorites/${entry.mealId}`, entry.isFavorite ? "DELETE" : "PUT")}
+      onToggleExpanded={() => toggleExpanded(entry.mealId)}
+      onAskDelete={() => setConfirmFor(entry.mealId)}
+      onConfirmDelete={async () => {
+        if (await send(entry.mealId, `/api/ratings/${entry.mealId}`, "DELETE")) onRatingDeleted?.();
+      }}
+      onCancelDelete={() => setConfirmFor(null)}
+    />
+  );
+
   return (
     <div className="space-y-5">
       <div className="flex items-center gap-3">
@@ -249,35 +232,27 @@ function RatingHistory({ onRatingDeleted }: { onRatingDeleted?: () => void } = {
         </select>
       </div>
 
-      <ul aria-label="Rating history" className="space-y-4">
-        {data.entries.map((entry) => (
-          <HistoryRow
-            key={entry.mealId}
-            entry={entry}
-            expanded={expanded.has(entry.mealId)}
-            menuOpen={menuFor === entry.mealId}
-            confirming={confirmFor === entry.mealId}
-            busy={busyIds.has(entry.mealId)}
-            onToggleMenu={() => setMenuFor((cur) => (cur === entry.mealId ? null : entry.mealId))}
-            onToggleFavorite={() => {
-              setMenuFor(null);
-              send(entry.mealId, `/api/favorites/${entry.mealId}`, entry.isFavorite ? "DELETE" : "PUT");
-            }}
-            onToggleExpanded={() => {
-              setMenuFor(null);
-              toggleExpanded(entry.mealId);
-            }}
-            onAskDelete={() => {
-              setMenuFor(null);
-              setConfirmFor(entry.mealId);
-            }}
-            onConfirmDelete={async () => {
-              if (await send(entry.mealId, `/api/ratings/${entry.mealId}`, "DELETE")) onRatingDeleted?.();
-            }}
-            onCancelDelete={() => setConfirmFor(null)}
-          />
-        ))}
-      </ul>
+      {/* Only the date sorts keep a day's meals together; sorted by rating, a day would come up again and again. */}
+      <section aria-label="Rating history" className="space-y-8">
+        {favorites.length > 0 && (
+          <RatingGroup title="Favorites" level={2}>
+            {favorites.map((e) => row(e, true))}
+          </RatingGroup>
+        )}
+        {data.sort === "newest" || data.sort === "oldest" ? (
+          groupByDay(others).map(({ day, entries }) => (
+            <RatingGroup key={day} title={formatDay(day, "long")} level={2}>
+              {entries.map((e) => row(e, false))}
+            </RatingGroup>
+          ))
+        ) : favorites.length > 0 && others.length > 0 ? (
+          <RatingGroup title="Other ratings" level={2}>
+            {others.map((e) => row(e, true))}
+          </RatingGroup>
+        ) : (
+          <ul className="space-y-4">{others.map((e) => row(e, true))}</ul>
+        )}
+      </section>
 
       {totalPages > 1 && (
         <nav aria-label="History pages" className="flex items-center justify-between gap-3">

@@ -2,7 +2,7 @@ import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MessageList from "@/components/profile/MessageList";
 
-// Step 10, slice 4: the inbox. One row per message; a row links to the thread it is about.
+// Step 10, slice 4: the inbox; since Step 12, slice 5 the lower part of the Notifications page. One row per message; a row links to the thread it is about.
 
 /** Builds a message as GET /api/messages returns it. */
 const message = (over = {}) => ({
@@ -40,7 +40,7 @@ describe("MessageList", () => {
     expect(row).toHaveTextContent("Too salty @ann");
     expect(row).toHaveTextContent("Thorne Lunch");
     expect(row).toHaveTextContent("5 min ago");
-    expect(within(row).getByRole("link")).toHaveAttribute("href", "/profile/messages/m1");
+    expect(within(row).getByRole("link")).toHaveAttribute("href", "/profile/notifications/m1");
   });
 
   it("says 'tagged you' for a mention, and keeps the server's order", async () => {
@@ -79,7 +79,7 @@ describe("MessageList", () => {
   it("explains an empty inbox, including the 7 days", async () => {
     mockApi([]);
     render(<MessageList />);
-    expect(await screen.findByText(/no messages/i)).toBeInTheDocument();
+    expect(await screen.findByText("No replies or tags yet")).toBeInTheDocument();
     expect(screen.getByText(/7 days/)).toBeInTheDocument();
   });
 
@@ -87,6 +87,6 @@ describe("MessageList", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     mockApi([], 500);
     render(<MessageList />);
-    expect(await screen.findByText(/couldn't load your messages/i)).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load your replies and tags.")).toBeInTheDocument();
   });
 });

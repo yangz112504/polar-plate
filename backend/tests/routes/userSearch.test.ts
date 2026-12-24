@@ -41,9 +41,9 @@ describe("GET /api/users/search", () => {
     expect(await names("bO")).toEqual(["Bobby"]);
   });
 
-  it("returns only id and username (never the email or the password hash)", async () => {
+  it("returns only id, username and the friend mark (never the email or the password hash)", async () => {
     await addUsers("bob");
-    expect((await search("bob")).body).toEqual({ users: [{ id: expect.any(String), username: "bob" }] });
+    expect((await search("bob")).body).toEqual({ users: [{ id: expect.any(String), username: "bob", isFriend: false }] });
   });
 
   it("leaves out the caller", async () => {

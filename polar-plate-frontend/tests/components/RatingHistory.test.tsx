@@ -84,7 +84,12 @@ const ERROR_TOAST = expect.objectContaining({ autoClose: 4000 });
 
 const t = entry("Thorne", "Lunch", "2026-11-12", 4.5);
 const m = entry("Moulton", "Dinner", "2026-11-11", 2);
-const rows = () => within(screen.getByRole("list", { name: /rating history/i })).getAllByRole("listitem");
+/** Every rating on the page, top to bottom. A region, not one list: ratings are grouped by day, a list per day. */
+const rows = () => within(screen.getByRole("region", { name: /rating history/i })).getAllByRole("listitem");
+/** The section of one day (or "Favorites"), found by its heading. */
+const section = (name: string) => screen.findByRole("region", { name });
+/** The group headings on the page, in order. */
+const groups = () => screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
 /** Opens a row's 3-dot menu, e.g. openMenu(user, "Thorne Lunch"). */
 const openMenu = async (user: ReturnType<typeof userEvent.setup>, label: string) =>
   user.click(await screen.findByRole("button", { name: new RegExp(`actions for ${label}`, "i") }));
@@ -167,7 +172,7 @@ describe("RatingHistory: the menu preview (main dishes first)", () => {
   });
 });
 
-describe("RatingHistory: favorite tile (pin badge + brick outline, no separate section)", () => {
+describe("RatingHistory: favorite tile (pin badge + brick outline)", () => {
   it("marks a favorite with a pin badge and a brick outline on the tile itself", async () => {
     fakeServer([{ ...t, isFavorite: true }, m]);
     render(<RatingHistory />);
@@ -178,15 +183,6 @@ describe("RatingHistory: favorite tile (pin badge + brick outline, no separate s
     // The star inside the badge is yellow so it stands out against the brick circle.
     expect(within(rows()[0]).getByRole("img", { name: "Favorite" })).toHaveClass("text-gold");
     expect(within(rows()[1]).queryByRole("img", { name: "Favorite" })).not.toBeInTheDocument();
-  });
-
-  it("keeps favorites in the one list: no separate Favorites section or heading", async () => {
-    fakeServer([{ ...t, isFavorite: true }, m]);
-    render(<RatingHistory />);
-    await screen.findAllByRole("listitem");
-    expect(screen.queryByRole("heading", { name: /^favorites/i })).not.toBeInTheDocument();
-    expect(screen.getAllByRole("list")).toHaveLength(1);
-    expect(rows()).toHaveLength(2);
   });
 });
 
@@ -234,6 +230,107 @@ describe("RatingHistory: dishes as menu-card lines and chips", () => {
   });
 });
 
+// Asked for by the owner 2026-12-24: the day as a heading above its meals. Reverses "favorites in the one list, no
+// heading" (SystemDesign.md #34): without a heading of their own, pinned meals would seem to belong to a day.
+describe("RatingHistory: grouped by day", () => {
+  const dinner = entry("Thorne", "Dinner", "2026-12-24", 4.5, { ratedAt: "2026-12-24T23:00:00.000Z" });
+  const lunch = entry("Thorne", "Lunch", "2026-12-24", 3, { ratedAt: "2026-12-24T17:00:00.000Z" });
+  const older = entry("Moulton", "Dinner", "2026-12-23", 5);
+  const pinned = entry("Moulton", "Lunch", "2026-12-24", 2, { isFavorite: true });
+  const sortBy = async (option: string) => userEvent.selectOptions(await screen.findByLabelText("Sort by"), option);
+
+  it("puts each day once above its meals, newest day first, and leaves the date off those cards", async () => {
+    fakeServer([dinner, lunch, older]);
+    render(<RatingHistory />);
+    const day = within(await section("December 24, 2026"));
+    expect(day.getAllByRole("listitem")).toHaveLength(2);
+    expect(day.getAllByRole("listitem")[0]).toHaveTextContent("Thorne Dinner"); // the server's order
+    expect(day.getAllByRole("listitem")[1]).toHaveTextContent("Thorne Lunch");
+    expect(groups()).toEqual(["December 24, 2026", "December 23, 2026"]);
+    expect(screen.queryByText("Dec 24, 2026")).not.toBeInTheDocument();
+  });
+
+  it("keeps the days when sorted by Oldest, oldest day first", async () => {
+    fakeServer([dinner, lunch, older]);
+    render(<RatingHistory />);
+    await sortBy("Oldest");
+    await waitFor(() => expect(groups()).toEqual(["December 23, 2026", "December 24, 2026"]));
+  });
+
+  it("shows favorites first under their own heading, with the date on the card, and not again under their day", async () => {
+    fakeServer([dinner, pinned]);
+    render(<RatingHistory />);
+    const favorites = within(await section("Favorites"));
+    expect(favorites.getByText("Moulton Lunch")).toBeInTheDocument();
+    expect(favorites.getByText("Dec 24, 2026")).toBeInTheDocument();
+    expect(groups()).toEqual(["Favorites", "December 24, 2026"]);
+    expect(rows()).toHaveLength(2);
+  });
+
+  it.each(["Highest rated", "Lowest rated"])("'%s' has no days: one list, with the date on every card", async (option) => {
+    fakeServer([dinner, lunch, older]);
+    render(<RatingHistory />);
+    await section("December 24, 2026");
+    await sortBy(option);
+    await waitFor(() => expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument());
+    expect(screen.getAllByText("Dec 24, 2026")).toHaveLength(2);
+    expect(screen.getByText("Dec 23, 2026")).toBeInTheDocument();
+  });
+
+  it("when sorted by rating with favorites, the rest gets the heading 'Other ratings'", async () => {
+    fakeServer([dinner, older, pinned]);
+    render(<RatingHistory />);
+    await sortBy("Highest rated");
+    await waitFor(() => expect(groups()).toEqual(["Favorites", "Other ratings"]));
+    expect(within(await section("Other ratings")).getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  // Otherwise ratings sorted by score would flash up under days, in a jumbled order, until the answer arrives.
+  it("keeps the current layout until the newly sorted ratings have arrived", async () => {
+    fakeServer([dinner, lunch, older]);
+    render(<RatingHistory />);
+    await section("December 24, 2026");
+    const server = fetch;
+    let release = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      await gate;
+      return server(url, init);
+    });
+    await sortBy("Highest rated");
+    expect(groups()).toEqual(["December 24, 2026", "December 23, 2026"]);
+    release();
+    await waitFor(() => expect(screen.queryByRole("heading", { level: 2 })).not.toBeInTheDocument());
+  });
+
+  // jsdom computes no colors, so the look is checked by its classes.
+  it("a date that stays on a card is dark and bold, not small gray text", async () => {
+    fakeServer([pinned]);
+    render(<RatingHistory />);
+    const date = await screen.findByText("Dec 24, 2026");
+    expect(date).toHaveClass("text-base", "font-semibold", "text-ink");
+  });
+});
+
+// Step 12, slice 7. jsdom computes no layout or colors, so the look is checked by its classes.
+describe("RatingHistory: the score badge and the 3-dot button", () => {
+  it("shows the score in a solid brick badge with a large star and number", async () => {
+    fakeServer([t]);
+    render(<RatingHistory />);
+    const badge = await screen.findByLabelText("Rated 4.5 out of 5");
+    expect(badge).toHaveTextContent("★ 4.5");
+    expect(badge).toHaveClass("bg-brick", "text-cream", "text-lg");
+  });
+
+  it("draws the three dots as an icon on a tan circle of at least 44px", async () => {
+    fakeServer([t]);
+    render(<RatingHistory />);
+    const button = await screen.findByRole("button", { name: /actions for thorne lunch/i });
+    expect(button).toHaveClass("min-h-11", "min-w-11", "rounded-full", "bg-panel");
+    expect(button.querySelector("svg")).toHaveAttribute("aria-hidden", "true");
+  });
+});
+
 describe("RatingHistory: 3-dot menu, favorites (pin)", () => {
   it("the 3-dot button is labelled per meal and reports whether it is open", async () => {
     fakeServer([t]);
@@ -266,6 +363,7 @@ describe("RatingHistory: 3-dot menu, favorites (pin)", () => {
     await openMenu(user, "Thorne Lunch");
     await user.click(screen.getByRole("button", { name: /remove from favorites/i }));
     expect(calls.some((c) => c.method === "DELETE" && c.url.endsWith(`/api/favorites/${t.mealId}`))).toBe(true);
+    await section("November 12, 2026"); // it moves from "Favorites" to its day first
     await openMenu(user, "Thorne Lunch");
     expect(await screen.findByRole("button", { name: /pin to favorites/i })).toBeInTheDocument();
   });

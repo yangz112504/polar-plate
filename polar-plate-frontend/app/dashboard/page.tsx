@@ -5,7 +5,7 @@ import withAuth from "@/components/withAuth";
 import DiningHallMenu from "@/components/DiningHallMenu";
 import UserBadge from "@/components/UserBadge";
 
-/** The signed-in home: the menu view, with the account menu (Settings, Log out) in the brick header. */
+/** The signed-in home: the menu view, with the account menu in the brick header. */
 function DashboardPage() {
   const router = useRouter();
 

@@ -97,18 +97,19 @@ export function createUserRepository(db: Db) {
     findUserByEmail: (email: string) => findOne(eq(users.email, email.toLowerCase())),
 
     /**
-     * Finds users whose name starts with `prefix` (any case), for the @mention autocomplete and the Friends page. Uses
+     * Finds users whose name starts with `prefix` (any case), for the @mention autocomplete and the People tab. Uses
      * `starts_with` rather than LIKE because `_` is allowed in usernames but is a wildcard in LIKE. Reads the
      * whole table: fine for one campus; with many more users, add an index on lower(username).
      * Older accounts whose names break today's username rule are left out: "@john.smith" would be read as
      * "@john" and notify the wrong person.
      * @param prefix Start of a username (validated by the caller).
      * @param callerId The user searching: left out of the results, and their friends come first.
-     * @returns At most 5 users, friends A-Z and then everyone else A-Z, id and username only.
+     * @returns At most 5 users, friends A-Z and then everyone else A-Z: id, username and whether they are an accepted friend.
      */
-    async searchByPrefix(prefix: string, callerId: string): Promise<{ id: string; username: string }[]> {
+    async searchByPrefix(prefix: string, callerId: string): Promise<{ id: string; username: string; isFriend: boolean }[]> {
+      const isFriend = isFriendOf(callerId, users.id);
       return db
-        .select({ id: users.id, username: users.username })
+        .select({ id: users.id, username: users.username, isFriend })
         .from(users)
         .where(
           and(
@@ -117,7 +118,7 @@ export function createUserRepository(db: Db) {
             ne(users.id, callerId),
           ),
         )
-        .orderBy(desc(isFriendOf(callerId, users.id)), users.username)
+        .orderBy(desc(isFriend), users.username)
         .limit(5);
     },
 

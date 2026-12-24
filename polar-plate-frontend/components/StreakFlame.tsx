@@ -1,19 +1,19 @@
 "use client";
 
+import { Flame } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import HappyBear, { ROLL_DISTANCE } from "@/components/HappyBear";
 import { prefersReducedMotion } from "@/components/StarBurst";
 import type { StreakData } from "@/lib/parseStreak";
 import { useStreak } from "@/lib/useStreak";
 
-interface StreakBearProps {
+interface StreakFlameProps {
   /** Bumped by the dashboard after a rating is saved, so the streak is fetched again. */
   refreshKey: number;
 }
 
 /**
- * Builds the sentence for the bear's accessible name and tooltip: only the current streak, plus a nudge
+ * Builds the sentence for the button's accessible name and tooltip: only the current streak, plus a nudge
  * when it needs one (the best streak lives on the History page).
  * @param streak The caller's streak.
  * @returns "5-day streak"; with ". Rate today to keep it" when only yesterday keeps the streak alive;
@@ -25,23 +25,23 @@ function streakMessage({ current, ratedToday }: StreakData): string {
 }
 
 /**
- * The happy polar bear next to the avatar in the dashboard header, with the current rating streak on
- * its belly (Step 8, SystemDesign.md #38). Tapping or hovering shows the current streak. Reloads after
- * each saved rating (`refreshKey`); when the streak went up, the belly number rolls like a slot machine
- * (old number slides up and out, new one slides in) and then the bear pops (briefly grows and settles).
- * No animation on first load, when the number stays the same or goes down, with reduced motion, or in
- * browsers without the Web Animations API. Renders nothing if the streak can't be loaded.
+ * The streak in the dashboard header: a flame and the number of days in a pill, gray until you rate today, then gold
+ * (SystemDesign.md #38, #43; the happy bear lives on in the History banner). Tapping or hovering shows the
+ * streak in words. Reloads after each saved rating (`refreshKey`); when the streak went up, the number rolls
+ * like a slot machine (old number slides up and out, new one slides in) and then the flame pops (briefly
+ * grows and settles). No animation on first load, when the number stays the same or goes down, with reduced
+ * motion, or in browsers without the Web Animations API. Renders nothing if the streak can't be loaded.
  * @param refreshKey Changes after a rating is saved.
  */
-function StreakBear({ refreshKey }: StreakBearProps) {
+function StreakFlame({ refreshKey }: StreakFlameProps) {
   const streak = useStreak(refreshKey);
   const [open, setOpen] = useState(false);
   // While rolling: the number we roll away from (drawn above the new one). null = not rolling.
   const [rollFrom, setRollFrom] = useState<number | null>(null);
   // The last streak we showed, to tell "went up" from first load (null) or no change.
   const shownRef = useRef<number | null>(null);
-  const svgRef = useRef<SVGSVGElement>(null);
-  const rollRef = useRef<SVGGElement>(null);
+  const flameRef = useRef<SVGSVGElement>(null);
+  const rollRef = useRef<HTMLSpanElement>(null);
   const tooltipId = useId();
 
   // Decide whether a newly loaded streak deserves the animation.
@@ -49,7 +49,7 @@ function StreakBear({ refreshKey }: StreakBearProps) {
     if (!streak) return;
     const before = shownRef.current;
     shownRef.current = streak.current;
-    const canAnimate = typeof svgRef.current?.animate === "function" && !prefersReducedMotion();
+    const canAnimate = typeof flameRef.current?.animate === "function" && !prefersReducedMotion();
     if (before !== null && streak.current > before && canAnimate) setRollFrom(before);
   }, [streak]);
 
@@ -58,9 +58,10 @@ function StreakBear({ refreshKey }: StreakBearProps) {
   useEffect(() => {
     if (rollFrom === null) return;
     let cancelled = false;
+    // The rolling group is two lines tall (old number, new number), so -50% is exactly one line.
     async function play() {
       const roll = rollRef.current?.animate(
-        [{ transform: "translateY(0)" }, { transform: `translateY(-${ROLL_DISTANCE}px)` }],
+        [{ transform: "translateY(0)" }, { transform: "translateY(-50%)" }],
         // A small overshoot, like a slot reel landing. fill "forwards" holds the end position after the
         // roll finishes; without it the group would jump back and flash the OLD number in the center
         // until React re-rendered.
@@ -72,7 +73,7 @@ function StreakBear({ refreshKey }: StreakBearProps) {
       // and only then release the held position, so no frame shows the old number.
       flushSync(() => setRollFrom(null));
       roll?.cancel();
-      const pop = svgRef.current?.animate(
+      const pop = flameRef.current?.animate(
         [{ transform: "scale(1)" }, { transform: "scale(1.25)" }, { transform: "scale(1)" }],
         { duration: 350, easing: "ease-out" },
       );
@@ -103,7 +104,27 @@ function StreakBear({ refreshKey }: StreakBearProps) {
         className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-full
           focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream"
       >
-        <HappyBear value={streak.current} rollFrom={rollFrom} svgRef={svgRef} rollRef={rollRef} className="h-11 w-10" />
+        {/* A solid pill as tall as the avatar beside it, so it stands out from the bricks. Gold = safe for today. */}
+        <span
+          data-testid="streak-pill"
+          className={`flex h-9 items-center gap-1 rounded-full pl-1.5 pr-3 transition-colors lg:h-10
+            ${streak.ratedToday ? "bg-gold text-ink" : "bg-panel text-ink-soft"}`}
+        >
+          <Flame
+            ref={flameRef}
+            data-testid="streak-flame"
+            aria-hidden="true"
+            fill="currentColor"
+            className={`h-6 w-6 flex-none ${streak.ratedToday ? "text-brick" : "text-[#8A8178]"}`}
+          />
+          {/* A window one line tall; while rolling, the old number slides out of it and the new one in. */}
+          <span className="block h-6 overflow-hidden text-[19px] font-bold leading-6">
+            <span ref={rollRef} className="block">
+              {rollFrom !== null && <span className="block">{rollFrom}</span>}
+              <span className="block">{streak.current}</span>
+            </span>
+          </span>
+        </span>
       </button>
       {open && (
         <span
@@ -118,4 +139,4 @@ function StreakBear({ refreshKey }: StreakBearProps) {
   );
 }
 
-export default StreakBear;
+export default StreakFlame;

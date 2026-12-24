@@ -19,7 +19,7 @@ type Message = {
 };
 
 /**
- * The inbox: every reply to you and tag of you from the last 7 days, newest first. Each row links to its
+ * The lower part of the Notifications page: every reply to you and tag of you from the last 7 days, newest first. Each row links to its
  * conversation. Every row is a solid card; unread ones are white with a brick edge, bold text and an "Unread" label.
  * Side effects: GET /api/messages when it appears. Listing does not mark anything as read.
  */
@@ -48,12 +48,12 @@ function MessageList() {
     };
   }, [frontEndUrl]);
 
-  if (failed) return <p className="text-ink-soft">Couldn&apos;t load your messages.</p>;
-  if (!messages) return <p className="text-ink-soft">Loading messages...</p>;
+  if (failed) return <p className="text-ink-soft">Couldn&apos;t load your replies and tags.</p>;
+  if (!messages) return <p className="text-ink-soft">Loading replies and tags...</p>;
   if (messages.length === 0) {
     return (
       <div className="rounded-xl border border-line bg-cream-light px-4 py-6 text-center">
-        <p className="font-semibold">No messages yet</p>
+        <p className="font-semibold">No replies or tags yet</p>
         <p className="mt-1 text-sm text-ink-soft">Replies to your comments and @tags show up here for 7 days.</p>
       </div>
     );
@@ -66,7 +66,7 @@ function MessageList() {
         return (
           <li key={m.id}>
             <Link
-              href={`/profile/messages/${m.id}`}
+              href={`/profile/notifications/${m.id}`}
               className={`flex items-start gap-3 rounded-xl border border-line px-3 py-3 shadow-[0_1px_2px_rgba(35,31,32,0.08)] transition-colors hover:bg-panel
                           focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brick
                           ${m.read ? "bg-cream-light" : "border-l-4 border-l-brick bg-white"}`}

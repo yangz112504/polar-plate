@@ -5,10 +5,11 @@ import BrickPattern from "@/components/BrickPattern";
 import AverageRating from "@/components/AverageRating";
 import Comments from "@/components/Comments";
 import CommentsSheet from "@/components/CommentsSheet";
+import PeopleTab from "@/components/PeopleTab";
 import PolarBearMark from "@/components/PolarBearMark";
 import SegmentedTabs from "@/components/SegmentedTabs";
 import StarRating from "@/components/StarRating";
-import StreakBear from "@/components/StreakBear";
+import StreakFlame from "@/components/StreakFlame";
 import { formatLongDate, headerTitle } from "@/lib/menuHeader";
 import { mainDishes } from "@/lib/mainDishes";
 import { parseMenu, type MenuMap } from "@/lib/parseMenu";
@@ -17,8 +18,20 @@ import { useSchedule } from "@/lib/useSchedule";
 import { authFetch } from "@/lib/authFetch";
 
 const HALLS = ["Thorne", "Moulton"];
-/** The two dashboard tabs in the brick header (Step 7). */
-const PAGE_TABS = ["Menu", "Campus stats"];
+type Page = "menu" | "stats" | "people";
+/** The tabs in the brick header (Steps 7 and 12) and the name each has on screen. */
+const PAGE_LABELS: Record<Page, string> = { menu: "Menu", stats: "Campus stats", people: "People" };
+const PAGES = Object.keys(PAGE_LABELS) as Page[];
+
+/**
+ * Reads the open tab from the address, e.g. /dashboard?tab=people, so a link can point to a tab and Back
+ * from a profile returns to it. The dashboard only renders in the browser, after the login check.
+ * @returns The tab, or "menu" when none or an unknown one is named.
+ */
+function pageFromAddress(): Page {
+  const tab = new URLSearchParams(window.location.search).get("tab");
+  return PAGES.find((p) => p === tab) ?? "menu";
+}
 /** How long after the last scroll event the section outlines stay visible. */
 const SCROLL_QUIET_MS = 1000;
 
@@ -56,7 +69,7 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
   const [phoneView, setPhoneView] = useState<"menu" | "ratings">("menu");
   // Which header tab is open. "stats" unmounts the menu view, and leaving stats unmounts DashboardStats,
   // so each visit to Campus stats fetches fresh numbers.
-  const [page, setPage] = useState<"menu" | "stats">("menu");
+  const [page, setPage] = useState<Page>(pageFromAddress);
   // Whether the full menu (not just the main dishes) is open. Reset whenever the hall or meal changes.
   const [showFullMenu, setShowFullMenu] = useState(false);
   const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -148,6 +161,15 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
     scrollTimer.current = setTimeout(() => setScrolling(false), SCROLL_QUIET_MS);
   };
 
+  /**
+   * Opens a header tab and notes it in the address (see `pageFromAddress`). Replaces the current history
+   * step instead of adding one, so Back leaves the page rather than walking through the tabs.
+   */
+  const openPage = (next: Page) => {
+    setPage(next);
+    window.history.replaceState(null, "", next === "menu" ? window.location.pathname : `?tab=${next}`);
+  };
+
   const handleSubmitSuccess = () => {
     fetchRatings();
     setRefreshKey((k) => k + 1);
@@ -175,25 +197,25 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
       {/* Brick header: app name, log out, hall tabs */}
       <header className="relative flex-none bg-brick px-5 pt-4 text-cream lg:px-12 lg:pt-[18px]">
         <BrickPattern />
-        {/* In stats the hall tabs (which sit flush on the page edge) are gone, so the header needs its own bottom padding. */}
-        <div className={`relative flex flex-col gap-3.5 lg:gap-4 ${page === "stats" ? "pb-4 lg:pb-5" : ""}`}>
+        {/* In stats and people the hall tabs (which sit flush on the page edge) are gone, so the header needs its own bottom padding. */}
+        <div className={`relative flex flex-col gap-3.5 lg:gap-4 ${page === "menu" ? "" : "pb-4 lg:pb-5"}`}>
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-2.5 lg:gap-3">
               <PolarBearMark className="h-9 w-9 lg:h-11 lg:w-11" />
               <span className="font-heading text-xl font-extrabold lg:text-[26px]">The Polar Plate</span>
             </span>
-            {/* Streak bear (Step 8) sits just left of the account circle. */}
+            {/* The streak (Steps 8 and 12) sits just left of the account circle. */}
             <span className="flex items-center gap-1.5 lg:gap-2.5">
-              <StreakBear refreshKey={refreshKey} />
+              <StreakFlame refreshKey={refreshKey} />
               {headerRight}
             </span>
           </div>
           <SegmentedTabs
             variant="light"
             label="Dashboard"
-            options={PAGE_TABS}
-            value={page === "menu" ? "Menu" : "Campus stats"}
-            onChange={(option) => setPage(option === "Menu" ? "menu" : "stats")}
+            options={PAGES.map((p) => PAGE_LABELS[p])}
+            value={PAGE_LABELS[page]}
+            onChange={(option) => openPage(PAGES.find((p) => PAGE_LABELS[p] === option) ?? "menu")}
           />
           {page === "menu" && (
             <div className="lg:w-[360px]">
@@ -205,6 +227,8 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
 
       {page === "stats" ? (
         <DashboardStats />
+      ) : page === "people" ? (
+        <PeopleTab />
       ) : (
       <>
 

@@ -17,7 +17,7 @@ interface CommentsProps {
   /** The shared comment state and actions from `useComments`. */
   thread: CommentThread;
   /**
-   * Set when showing a single conversation (the Messages page): the id of its top comment. Its replies are
+   * Set when showing a single conversation (the conversation page): the id of its top comment. Its replies are
    * then always open, and the box answers it without pressing Reply first.
    */
   threadId?: string;
@@ -286,7 +286,7 @@ function CommentCard({ comment, thread, onReply, replyLocked, expanded = false, 
 
 /**
  * Comments, newest first, one per row (SystemDesign.md #39): a meal's whole list, or a single conversation
- * on the Messages page (`threadId`). The meal's list is shown inside `CommentsSheet` on every screen size: the list scrolls and the box (with the alert for the
+ * on the conversation page (`threadId`). The meal's list is shown inside `CommentsSheet` on every screen size: the list scrolls and the box (with the alert for the
  * last failed post, vote or delete) is pinned at the bottom, like Instagram. The sheet supplies the heading.
  * That one box also writes replies: pressing Reply on a card points it at that comment.
  */
@@ -364,7 +364,7 @@ function Comments({ thread, threadId, highlightId, readOnly = false }: CommentsP
     </ul>
   );
 
-  // The sheet needs side padding; the Messages page already has its own, and phones have no width to spare.
+  // The sheet needs side padding; the conversation page already has its own, and phones have no width to spare.
   const sideSpace = threadId === undefined ? "px-4" : "";
 
   return (
