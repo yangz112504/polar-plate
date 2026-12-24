@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { useId, useRef, useState, type FormEvent, type RefObject } from "react";
 import MentionTextarea from "@/components/MentionTextarea";
@@ -203,7 +204,12 @@ function CommentCard({ comment, thread, onReply, replyLocked, expanded = false, 
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-1.5">
-            <span className="min-w-0 max-w-full truncate font-semibold text-ink">{comment.author.username}</span>
+            <Link
+              href={`/people/${comment.author.id}`}
+              className="min-w-0 max-w-full truncate font-semibold text-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brick"
+            >
+              {comment.author.username}
+            </Link>
             {comment.isMine && (
               <span className="rounded-full bg-brick px-1.5 py-px text-[11px] font-semibold uppercase tracking-[0.08em] text-cream">
                 You

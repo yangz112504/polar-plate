@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "react-toastify";
 import ConfirmPrompt from "@/components/profile/ConfirmPrompt";
-import MealMenu from "@/components/profile/MealMenu";
+import RatedMeal, { formatDay } from "@/components/profile/RatedMeal";
 import { authFetch } from "@/lib/authFetch";
 import { parseHistory, type HistoryEntry, type HistoryPage } from "@/lib/parseHistory";
 
@@ -14,17 +14,6 @@ export const PAGE_SIZE = 20;
 const ERROR_TOAST = { autoClose: 4000 };
 
 type Sort = "newest" | "oldest" | "highest" | "lowest";
-
-/**
- * Formats a meal day for display. The string is split by hand rather than passed to `new Date(string)`,
- * which would read it as UTC midnight and show the previous day in US time zones.
- * @param serviceDate The server's meal day, 'YYYY-MM-DD'.
- * @returns e.g. "Nov 12, 2026".
- */
-function formatDay(serviceDate: string): string {
-  const [y, m, d] = serviceDate.split("-").map(Number);
-  return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-}
 
 const menuItemClass =
   "flex min-h-11 w-full cursor-pointer items-center rounded-md px-3 text-left text-[15px] font-medium text-ink " +
@@ -48,83 +37,46 @@ interface HistoryRowProps {
 }
 
 /**
- * Draws the filled star inside the round "Favorite" pin badge. It is announced as "Favorite" (role img),
- * so screen readers hear that the tile is a favorite even though the badge is purely visual.
- * @param className Size and color classes (the star uses `currentColor`).
- * @returns An SVG element.
- */
-function StarIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" className={className} role="img" aria-label="Favorite">
-      <polygon points="12,2 15,9 22,9.5 16.5,14 18.5,21 12,17 5.5,21 7.5,14 2,9.5 9,9" fill="currentColor" />
-    </svg>
-  );
-}
-
-/**
- * One rated meal: hall, meal, day, score, the menu preview and a 3-dot menu (pin to favorites, view
- * full menu, delete rating). A favorite is marked on the tile itself: a brick outline and a round star
- * "pin" badge on the corner (SystemDesign.md #34). The menu preview is `MealMenu`. The 3-dot menu is a disclosure button
- * (`aria-expanded`), like the account menu.
+ * One rated meal (`RatedMeal`) with the owner's 3-dot menu: pin to favorites, view full menu, delete rating.
+ * The menu is a disclosure button (`aria-expanded`), like the account menu.
  */
 function HistoryRow(props: HistoryRowProps) {
   const { entry, expanded, menuOpen, confirming, busy } = props;
   const name = `${entry.hall} ${entry.mealType}`;
 
-  return (
-    <li
-      className={`relative rounded-lg bg-cream-light p-4 md:p-5 ${
-        entry.isFavorite ? "border-2 border-brick" : "border border-line"
-      }`}
-    >
-      {entry.isFavorite && (
-        // The "pin": a round brick badge sitting over the tile's top-left corner.
-        <span className="absolute -left-3 -top-3 flex h-8 w-8 items-center justify-center rounded-full border-2 border-cream bg-brick">
-          <StarIcon className="h-4 w-4 text-gold" />
-        </span>
+  const actions = (
+    // data-menu-root lets the page tell "a press inside this menu" from "a press outside".
+    <span className="relative" data-menu-root={entry.mealId}>
+      <button
+        type="button"
+        id={`menu-trigger-${entry.mealId}`}
+        aria-label={`Actions for ${name} on ${formatDay(entry.serviceDate)}`}
+        aria-expanded={menuOpen}
+        disabled={busy}
+        onClick={props.onToggleMenu}
+        className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-full text-xl leading-none text-ink
+                   hover:bg-panel disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brick"
+      >
+        <span aria-hidden="true">⋮</span>
+      </button>
+      {menuOpen && (
+        <div className="absolute right-0 top-full z-20 mt-1 w-56 rounded-lg border border-line bg-cream-light p-1.5 shadow-lg">
+          <button type="button" onClick={props.onToggleFavorite} className={menuItemClass}>
+            {entry.isFavorite ? "Remove from favorites" : "Pin to favorites"}
+          </button>
+          <button type="button" onClick={props.onToggleExpanded} className={menuItemClass}>
+            {expanded ? "Show main dishes only" : "View full menu"}
+          </button>
+          <button type="button" onClick={props.onAskDelete} className={`${menuItemClass} text-brick`}>
+            Delete rating
+          </button>
+        </div>
       )}
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="font-heading text-lg font-semibold text-ink">{name}</h3>
-          <p className="text-sm text-ink-soft">{formatDay(entry.serviceDate)}</p>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <span aria-label={`Rated ${entry.score} out of 5`} className="font-semibold text-brick">
-            ★ {entry.score}
-          </span>
-          {/* data-menu-root lets the page tell "a press inside this menu" from "a press outside". */}
-          <span className="relative" data-menu-root={entry.mealId}>
-            <button
-              type="button"
-              id={`menu-trigger-${entry.mealId}`}
-              aria-label={`Actions for ${name} on ${formatDay(entry.serviceDate)}`}
-              aria-expanded={menuOpen}
-              disabled={busy}
-              onClick={props.onToggleMenu}
-              className="flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-full text-xl leading-none text-ink
-                         hover:bg-panel disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brick"
-            >
-              <span aria-hidden="true">⋮</span>
-            </button>
-            {menuOpen && (
-              <div className="absolute right-0 top-full z-20 mt-1 w-56 rounded-lg border border-line bg-cream-light p-1.5 shadow-lg">
-                <button type="button" onClick={props.onToggleFavorite} className={menuItemClass}>
-                  {entry.isFavorite ? "Remove from favorites" : "Pin to favorites"}
-                </button>
-                <button type="button" onClick={props.onToggleExpanded} className={menuItemClass}>
-                  {expanded ? "Show main dishes only" : "View full menu"}
-                </button>
-                <button type="button" onClick={props.onAskDelete} className={`${menuItemClass} text-brick`}>
-                  Delete rating
-                </button>
-              </div>
-            )}
-          </span>
-        </div>
-      </div>
+    </span>
+  );
 
-      <div className="mt-3"><MealMenu items={entry.items} expanded={expanded} /></div>
-
+  return (
+    <RatedMeal entry={entry} expanded={expanded} actions={actions}>
       {confirming && (
         <div className="mt-4">
           <ConfirmPrompt label="Confirm delete rating" busy={busy} onConfirm={props.onConfirmDelete} onCancel={props.onCancelDelete}>
@@ -132,7 +84,7 @@ function HistoryRow(props: HistoryRowProps) {
           </ConfirmPrompt>
         </div>
       )}
-    </li>
+    </RatedMeal>
   );
 }
 

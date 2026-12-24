@@ -1,6 +1,7 @@
 import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { favorites, meals, ratings, users, type MenuCategory } from "../db/schema";
+import { isFriendOf } from "../friends/isFriendOf";
 
 /** Thrown when a score isn't 0.5–5.0 in 0.5 steps. */
 export class InvalidScoreError extends Error {
@@ -216,17 +217,21 @@ export function createRatingRepository(db: Db) {
     /**
      * Lists everyone's rating for one meal, for the "All ratings" list.
      * @param mealId The meal.
-     * @returns Each rating's id, rater id and username, and score, highest score first. The rater id is
-     *          for the route to compare with the caller; it is not meant to be sent to the browser.
+     * @param viewerId Who is looking, to mark their friends.
+     * @returns Each rating's id, rater id and username, score, and whether the rater is an accepted friend of
+     *          the viewer; highest score first.
      */
-    async listRatingsForMeal(mealId: string): Promise<{ id: string; userId: string; username: string; score: number }[]> {
+    async listRatingsForMeal(
+      mealId: string,
+      viewerId: string,
+    ): Promise<{ id: string; userId: string; username: string; score: number; isFriend: boolean }[]> {
       const rows = await db
-        .select({ id: ratings.id, userId: ratings.userId, username: users.username, score: ratings.score })
+        .select({ id: ratings.id, userId: ratings.userId, username: users.username, score: ratings.score, isFriend: isFriendOf(viewerId, ratings.userId) })
         .from(ratings)
         .innerJoin(users, eq(ratings.userId, users.id))
         .where(eq(ratings.mealId, mealId))
         .orderBy(desc(ratings.score));
-      return rows.map((r) => ({ id: r.id, userId: r.userId, username: r.username, score: Number(r.score) }));
+      return rows.map((r) => ({ id: r.id, userId: r.userId, username: r.username, score: Number(r.score), isFriend: r.isFriend }));
     },
   };
 }

@@ -9,6 +9,7 @@ export type AuthedUser = {
   username: string;
   email: string;
   tokenVersion: number;
+  bio: string | null;
   createdAt: Date;
 };
 /** Express request after `requireAuth` has run. */
@@ -57,6 +58,7 @@ export function createRequireAuth(auth: AuthService, users: UserRepository) {
       username: user.username,
       email: user.email,
       tokenVersion: user.tokenVersion,
+      bio: user.bio,
       createdAt: user.createdAt,
     };
     next();

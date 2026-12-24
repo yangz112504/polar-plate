@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import StarFraction from "@/components/StarFraction";
 import { authFetch } from "@/lib/authFetch";
@@ -7,9 +8,11 @@ import { avatarLetter } from "@/lib/avatar";
 interface RatingRow {
   _id: string;
   rating: number;
-  user?: { username?: string };
-  /** True on the caller's own rating (the server compares ids; ids are never sent). */
+  user?: { id?: string; username?: string };
+  /** True on the caller's own rating. */
   isMine?: boolean;
+  /** True when the rater is an accepted friend of the caller. */
+  isFriend?: boolean;
 }
 
 interface AllRatingsProps {
@@ -48,7 +51,27 @@ function StarRow({ score }: { score: number }) {
 }
 
 /**
- * Lists everyone's score for today's meal, highest first, under a bar chart of how many ratings each star
+ * Orders ratings for the list: friends first, then everyone else, highest score first in each group.
+ * @returns A new array; the given one is not changed.
+ */
+function friendsFirst(ratings: RatingRow[]): RatingRow[] {
+  return [...ratings].sort((a, b) => Number(b.isFriend ?? false) - Number(a.isFriend ?? false) || b.rating - a.rating);
+}
+
+/** The small label after a name: "You" (filled) or "Friend" (outlined). */
+function Tag({ text, filled = false }: { text: string; filled?: boolean }) {
+  return (
+    <span
+      className={`flex-none rounded-full border border-brick px-1.5 text-[11px] font-semibold uppercase tracking-[0.08em]
+                  ${filled ? "bg-brick text-cream" : "text-brick"}`}
+    >
+      {text}
+    </span>
+  );
+}
+
+/**
+ * Lists everyone's score for today's meal, friends first and then highest first, under a bar chart of how many ratings each star
  * score got. The chart is always shown (all zeros when nobody has rated) and its bars slide to new values.
  * Loads on mount and whenever its props change.
  */
@@ -114,34 +137,38 @@ function AllRatings({ hall, meal, refreshKey }: AllRatingsProps) {
         <p className="py-2 text-center text-ink-soft">No ratings yet.</p>
       ) : (
         <ul className="grid gap-2.5 lg:grid-cols-2 lg:gap-x-3.5">
-          {[...ratings] // copy first: sort() would otherwise mutate state
-            .sort((a, b) => b.rating - a.rating)
-            .map((r) => (
-              // Style A1: a card per rating with a letter avatar, the name (+ "You"), then stars and the number.
-              <li key={r._id} className="flex items-center gap-2.5 rounded-xl border border-line bg-white px-3 py-2.5 shadow-[0_1px_2px_rgba(35,31,32,0.08)]">
-                <span
-                  data-testid="avatar"
-                  aria-hidden="true"
-                  className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-panel font-heading text-lg font-semibold text-brick-dark"
-                >
-                  {avatarLetter(r.user?.username) || "?"}
-                </span>
-                <span className="flex min-w-0 flex-col gap-0.5">
-                  <span className="flex items-center gap-1.5">
+          {friendsFirst(ratings).map((r) => (
+            // Style A1: a card per rating with a letter avatar, the name (+ "You" or "Friend"), then stars and the number.
+            <li key={r._id} className="flex items-center gap-2.5 rounded-xl border border-line bg-white px-3 py-2.5 shadow-[0_1px_2px_rgba(35,31,32,0.08)]">
+              <span
+                data-testid="avatar"
+                aria-hidden="true"
+                className="flex h-9 w-9 flex-none items-center justify-center rounded-full bg-panel font-heading text-lg font-semibold text-brick-dark"
+              >
+                {avatarLetter(r.user?.username) || "?"}
+              </span>
+              <span className="flex min-w-0 flex-col gap-0.5">
+                <span className="flex items-center gap-1.5">
+                  {r.user?.id ? (
+                    <Link
+                      href={`/people/${r.user.id}`}
+                      className="truncate font-semibold text-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brick"
+                    >
+                      {r.user.username}
+                    </Link>
+                  ) : (
                     <span className="truncate font-semibold text-ink">{r.user?.username || "Anonymous"}</span>
-                    {r.isMine && (
-                      <span className="rounded-full bg-brick px-1.5 py-px text-[11px] font-semibold uppercase tracking-[0.08em] text-cream">
-                        You
-                      </span>
-                    )}
-                  </span>
-                  <span className="flex items-center gap-1.5">
-                    <StarRow score={r.rating} />
-                    <span className="text-sm font-semibold text-brick">{r.rating}</span>
-                  </span>
+                  )}
+                  {r.isMine && <Tag text="You" filled />}
+                  {r.isFriend && <Tag text="Friend" />}
                 </span>
-              </li>
-            ))}
+                <span className="flex items-center gap-1.5">
+                  <StarRow score={r.rating} />
+                  <span className="text-sm font-semibold text-brick">{r.rating}</span>
+                </span>
+              </span>
+            </li>
+          ))}
         </ul>
       )}
     </section>

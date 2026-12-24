@@ -7,11 +7,14 @@ import { callerId } from "./authMiddleware";
 /** A non-negative whole number sent as a query string ("abc", "-1" and "1.5" are rejected). */
 const wholeNumber = z.string().regex(/^\d+$/).transform(Number);
 
-const historyQuery = z.object({
+/** Sort and paging options of a rating history; the profile page's history uses the same ones. */
+export const historyQuery = z.object({
   sort: z.enum(["newest", "oldest", "highest", "lowest"]).default("newest"),
   limit: wholeNumber.pipe(z.number().min(1).max(100)).default(30),
   offset: wholeNumber.default(0),
 });
+/** The 400 answer when they are invalid. */
+export const INVALID_HISTORY_QUERY = { message: "Invalid sort, limit (1-100) or offset (0 or more)" };
 const mealIdParam = z.object({ mealId: z.uuid() });
 /**
  * Builds the history and favorites routes. Every route is behind `requireAuth` and only ever
@@ -33,7 +36,7 @@ export function createHistoryRoutes(deps: {
   router.get("/api/users/me/history", async (req, res) => {
     const query = historyQuery.safeParse(req.query);
     if (!query.success) {
-      res.status(400).json({ message: "Invalid sort, limit (1-100) or offset (0 or more)" });
+      res.status(400).json(INVALID_HISTORY_QUERY);
       return;
     }
     const userId = callerId(req);

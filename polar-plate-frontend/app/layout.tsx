@@ -26,8 +26,10 @@ export const metadata: Metadata = {
 /** Root layout: fonts, global styles and the toast container shared by every page. */
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
-      <body className={`${fraunces.variable} ${publicSans.variable} antialiased`}>
+    // The font variables must be on <html>: globals.css builds --font-heading and --font-sans from them at the
+    // root, and a variable set on <body> is not visible there (every page then falls back to the system font).
+    <html lang="en" className={`${fraunces.variable} ${publicSans.variable}`}>
+      <body className="antialiased">
         {children}
         <ToastContainer
           position="top-center"

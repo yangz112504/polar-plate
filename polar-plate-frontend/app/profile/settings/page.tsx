@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import BrickPattern from "@/components/BrickPattern";
 import PolarBearMark from "@/components/PolarBearMark";
+import BioForm from "@/components/profile/BioForm";
 import PasswordForm from "@/components/profile/PasswordForm";
 import UsernameForm from "@/components/profile/UsernameForm";
 import UserBadge from "@/components/UserBadge";
@@ -22,13 +23,14 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 /**
- * Account settings: change username and password. Same brick header as the dashboard (with the account
+ * Account settings: change username, bio and password. Same brick header as the dashboard (with the account
  * menu), then one card per form on the cream background. Later steps add History and My stats next to this.
- * Loads the current username from GET /api/users/me.
+ * Loads the current username and bio from GET /api/users/me.
  */
 function SettingsPage() {
   const router = useRouter();
   const [username, setUsername] = useState<string | null>(null);
+  const [bio, setBio] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
 
@@ -39,7 +41,10 @@ function SettingsPage() {
         const res = await authFetch(`${frontEndUrl}/api/users/me`);
         const data = await res.json();
         if (!res.ok) throw new Error(data.message || `HTTP error! status ${res.status}`);
-        if (!cancelled) setUsername(data.user.username);
+        if (cancelled) return;
+        // Set together, so the bio form (which reads its start value once) never appears without the bio.
+        setBio(data.user.bio);
+        setUsername(data.user.username);
       } catch (err) {
         console.error("Error loading account:", err instanceof Error ? err.message : err);
         if (!cancelled) setLoadFailed(true);
@@ -91,6 +96,9 @@ function SettingsPage() {
           <>
             <Section title="Username">
               <UsernameForm currentUsername={username} onChanged={setUsername} />
+            </Section>
+            <Section title="Bio">
+              <BioForm currentBio={bio} onChanged={setBio} />
             </Section>
             <Section title="Password">
               <PasswordForm />

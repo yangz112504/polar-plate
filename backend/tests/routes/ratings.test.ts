@@ -241,15 +241,15 @@ describe("GET /api/ratings/user", () => {
 });
 
 describe("GET /api/ratings/:hall/:meal/all (all of today's ratings)", () => {
-  // isMine lets the page tag the caller's own rating ("You") without ever sending user ids.
-  it("lists ratings highest first with _id, rating, user.username and isMine", async () => {
+  // isMine and isFriend let the page tag ratings ("You", "Friend"); the user id is there to link to the profile.
+  it("lists ratings highest first with _id, rating, user, isMine and isFriend", async () => {
     await rate(aliceToken, { ...meal, rating: 2 });
     await rate(bobToken, { ...meal, rating: 5 });
     const res = await get(aliceToken, "/api/ratings/Thorne/Lunch/all");
     expect(res.status).toBe(200);
     expect(res.body.ratings).toEqual([
-      { _id: expect.any(String), rating: 5, user: { username: "bob" }, isMine: false },
-      { _id: expect.any(String), rating: 2, user: { username: "alice" }, isMine: true },
+      { _id: expect.any(String), rating: 5, user: { id: expect.any(String), username: "bob" }, isMine: false, isFriend: false },
+      { _id: expect.any(String), rating: 2, user: { id: expect.any(String), username: "alice" }, isMine: true, isFriend: false },
     ]);
   });
 
@@ -263,11 +263,13 @@ describe("GET /api/ratings/:hall/:meal/all (all of today's ratings)", () => {
     ]);
   });
 
-  it("never sends user ids", async () => {
+  // Was "never sends user ids". Changed in Step 11: names link to /people/<id>, and comments already send
+  // author ids. An id alone gives access to nothing private.
+  it("sends nothing about a user except id and username", async () => {
     await rate(aliceToken, { ...meal, rating: 2 });
     const [row] = (await get(aliceToken, "/api/ratings/Thorne/Lunch/all")).body.ratings;
-    expect(Object.keys(row).sort()).toEqual(["_id", "isMine", "rating", "user"]);
-    expect(Object.keys(row.user)).toEqual(["username"]);
+    expect(Object.keys(row).sort()).toEqual(["_id", "isFriend", "isMine", "rating", "user"]);
+    expect(Object.keys(row.user).sort()).toEqual(["id", "username"]);
   });
 
   it("never exposes passwords or emails", async () => {

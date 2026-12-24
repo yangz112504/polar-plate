@@ -106,8 +106,8 @@ export function createRatingRoutes(deps: {
     res.json({ userRating });
   });
 
-  // Everyone's ratings for today's meal, highest first, in the old response shape plus isMine (the
-  // caller's own row, so the page can tag it "You"). User ids stay on the server.
+  // Everyone's ratings for today's meal, highest first. isMine and isFriend let the page tag the caller's
+  // own row ("You") and their friends' ("Friend").
   router.get("/api/ratings/:hall/:meal/all", async (req, res) => {
     const params = mealKeySchema.safeParse(req.params);
     if (!params.success) {
@@ -115,10 +115,17 @@ export function createRatingRoutes(deps: {
       return;
     }
     const found = await deps.meals.findMeal(dayKey(deps.now()), params.data.hall, params.data.meal);
-    const rows = found ? await deps.ratings.listRatingsForMeal(found.id) : [];
     const me = callerId(req);
+    const rows = found ? await deps.ratings.listRatingsForMeal(found.id, me) : [];
     res.json({
-      ratings: rows.map((r) => ({ _id: r.id, rating: r.score, user: { username: r.username }, isMine: r.userId === me })),
+      ratings: rows.map((r) => ({
+        _id: r.id,
+        rating: r.score,
+        // The id is for the link to the rater's profile.
+        user: { id: r.userId, username: r.username },
+        isMine: r.userId === me,
+        isFriend: r.isFriend,
+      })),
     });
   });
 

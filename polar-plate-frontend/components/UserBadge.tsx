@@ -3,23 +3,32 @@ import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { avatarColors, avatarLetter } from "@/lib/avatar";
 import { authFetch } from "@/lib/authFetch";
-import { useUnreadCount } from "@/lib/useUnreadCount";
+import { useBadgeCount } from "@/lib/useBadgeCount";
 
 interface UserBadgeProps {
   /** Called when "Log out" is pressed; the parent decides what logging out does. */
   onLogout: () => void;
-  /** Change it to refresh the unread count, e.g. after a message was read. */
+  /** Change it to refresh the counts, e.g. after a message was read or a friend request answered. */
   refreshKey?: number;
 }
 
 /**
+ * The number next to a menu item (at most "99+"); nothing when it is 0.
+ * @param count How many items are waiting.
+ */
+function CountPill({ count }: { count: number }) {
+  if (count === 0) return null;
+  return <span className="rounded-full bg-brick px-2 py-px text-[13px] font-semibold tabular-nums text-cream">{count > 99 ? "99+" : count}</span>;
+}
+
+/**
  * The account button in the header: a colored circle with the user's first letter that opens a small
- * menu (full username, Settings, Messages, History, Log out). A dot on the circle means unread messages. This is the "disclosure" pattern: a button with
+ * menu (full username, Profile, Settings, Friends, Messages, History, Log out). A dot on the circle means unread messages or friend requests. This is the "disclosure" pattern: a button with
  * `aria-expanded` that shows or hides a panel, simpler and more robust than a full ARIA menu.
  * The menu closes on Escape (focus goes back to the button), on a click outside, when keyboard focus
  * moves out of it, when Settings is clicked, and when the route changes. Loads the user from GET /api/users/me with the saved
  * token; if that fails the circle stays empty but Log out still works, so nobody gets stranded.
- * Side effects: requests for the user and the unread count (errors go to the console); document listeners while open.
+ * Side effects: requests for the user and the two counts (errors go to the console); document listeners while open.
  */
 function UserBadge({ onLogout, refreshKey = 0 }: UserBadgeProps) {
   const [user, setUser] = useState<{ id: string; username: string } | null>(null);
@@ -50,7 +59,15 @@ function UserBadge({ onLogout, refreshKey = 0 }: UserBadgeProps) {
     };
   }, [frontEndUrl]);
 
-  const unread = useUnreadCount(refreshKey);
+  const unread = useBadgeCount("/api/messages/unread-count", refreshKey);
+  const requests = useBadgeCount("/api/friends/requests/count", refreshKey);
+  const label = [
+    "Account menu",
+    unread > 0 && `${unread} unread ${unread === 1 ? "message" : "messages"}`,
+    requests > 0 && `${requests} friend ${requests === 1 ? "request" : "requests"}`,
+  ]
+    .filter(Boolean)
+    .join(", ");
 
   // A page change (e.g. after following the Settings link) should not leave the menu hanging open.
   useEffect(() => {
@@ -95,7 +112,7 @@ function UserBadge({ onLogout, refreshKey = 0 }: UserBadgeProps) {
       <button
         ref={triggerRef}
         type="button"
-        aria-label={unread > 0 ? `Account menu, ${unread} unread ${unread === 1 ? "message" : "messages"}` : "Account menu"}
+        aria-label={label}
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((o) => !o)}
@@ -112,8 +129,8 @@ function UserBadge({ onLogout, refreshKey = 0 }: UserBadgeProps) {
         >
           {avatarLetter(user?.username)}
         </span>
-        {/* Decoration only: the button's label already says the number. */}
-        {unread > 0 && (
+        {/* Decoration only: the button's label already says the numbers. */}
+        {unread + requests > 0 && (
           <span
             data-testid="unread-dot"
             aria-hidden="true"
@@ -134,15 +151,23 @@ function UserBadge({ onLogout, refreshKey = 0 }: UserBadgeProps) {
               <p className="break-all font-heading text-base font-semibold">{user.username}</p>
             </div>
           )}
+          {/* Only once the id is known, because the address needs it. */}
+          {user && (
+            <Link href={`/people/${user.id}`} onClick={() => setOpen(false)} className={`${itemClass} mt-1`}>
+              Profile
+            </Link>
+          )}
           {/* Closes the menu itself: when already on the settings page the pathname does not change, so the route-change rule never fires. */}
-          <Link href="/profile/settings" onClick={() => setOpen(false)} className={`${itemClass} mt-1`}>
+          <Link href="/profile/settings" onClick={() => setOpen(false)} className={itemClass}>
             Settings
+          </Link>
+          <Link href="/profile/friends" onClick={() => setOpen(false)} className={`${itemClass} justify-between`}>
+            Friends
+            <CountPill count={requests} />
           </Link>
           <Link href="/profile/messages" onClick={() => setOpen(false)} className={`${itemClass} justify-between`}>
             Messages
-            {unread > 0 && (
-              <span className="rounded-full bg-brick px-2 py-px text-[13px] font-semibold tabular-nums text-cream">{unread > 99 ? "99+" : unread}</span>
-            )}
+            <CountPill count={unread} />
           </Link>
           <Link href="/profile/history" onClick={() => setOpen(false)} className={itemClass}>
             History

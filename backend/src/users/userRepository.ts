@@ -1,6 +1,7 @@
-import { and, eq, ne, sql } from "drizzle-orm";
+import { and, desc, eq, ne, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { users } from "../db/schema";
+import { isFriendOf } from "../friends/isFriendOf";
 import { USERNAME_PATTERN } from "./credentialRules";
 
 export type User = {
@@ -10,6 +11,8 @@ export type User = {
   password: string;
   /** Bumped when the password changes; tokens carrying an older value are rejected. */
   tokenVersion: number;
+  /** Null when the user wrote none. */
+  bio: string | null;
   createdAt: Date;
 };
 /** What a request needs to know about its user: everything except the password hash. */
@@ -80,6 +83,7 @@ export function createUserRepository(db: Db) {
           username: users.username,
           email: users.email,
           tokenVersion: users.tokenVersion,
+          bio: users.bio,
           createdAt: users.createdAt,
         })
         .from(users)
@@ -93,16 +97,16 @@ export function createUserRepository(db: Db) {
     findUserByEmail: (email: string) => findOne(eq(users.email, email.toLowerCase())),
 
     /**
-     * Finds users whose name starts with `prefix` (any case), for the @mention autocomplete. Uses
+     * Finds users whose name starts with `prefix` (any case), for the @mention autocomplete and the Friends page. Uses
      * `starts_with` rather than LIKE because `_` is allowed in usernames but is a wildcard in LIKE. Reads the
      * whole table: fine for one campus; with many more users, add an index on lower(username).
      * Older accounts whose names break today's username rule are left out: "@john.smith" would be read as
      * "@john" and notify the wrong person.
      * @param prefix Start of a username (validated by the caller).
-     * @param excludeId User to leave out (the caller themselves).
-     * @returns At most 5 users in alphabetical order, id and username only.
+     * @param callerId The user searching: left out of the results, and their friends come first.
+     * @returns At most 5 users, friends A-Z and then everyone else A-Z, id and username only.
      */
-    async searchByPrefix(prefix: string, excludeId: string): Promise<{ id: string; username: string }[]> {
+    async searchByPrefix(prefix: string, callerId: string): Promise<{ id: string; username: string }[]> {
       return db
         .select({ id: users.id, username: users.username })
         .from(users)
@@ -110,10 +114,10 @@ export function createUserRepository(db: Db) {
           and(
             sql`starts_with(lower(${users.username}), lower(${prefix}))`,
             sql`${users.username} ~ ${USERNAME_PATTERN.source}`,
-            ne(users.id, excludeId),
+            ne(users.id, callerId),
           ),
         )
-        .orderBy(users.username)
+        .orderBy(desc(isFriendOf(callerId, users.id)), users.username)
         .limit(5);
     },
 
@@ -132,6 +136,15 @@ export function createUserRepository(db: Db) {
         if (isUniqueViolation(error)) throw new UserAlreadyExistsError();
         throw error;
       }
+    },
+
+    /**
+     * Saves or clears a user's bio.
+     * @param id The user's id.
+     * @param bio The new bio (validated by the caller), or null for none.
+     */
+    async updateBio(id: string, bio: string | null): Promise<void> {
+      await db.update(users).set({ bio }).where(eq(users.id, id));
     },
 
     /**

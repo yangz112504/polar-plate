@@ -3,6 +3,7 @@ import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import type { AuthService } from "../auth/authService";
 import { LoginError, PasswordChangeError } from "../auth/authService";
+import { bioRule } from "../users/bioRule";
 import { PASSWORD_MESSAGE, passwordRule, USERNAME_MESSAGE, usernameRule } from "../users/credentialRules";
 import type { UserRepository } from "../users/userRepository";
 import { UserAlreadyExistsError } from "../users/userRepository";
@@ -15,6 +16,7 @@ const loginBody = z
   .refine((b) => b.username || b.email);
 // Registration is checked in two steps: first "are the fields there" (message below), then the format rules.
 const registerRules = z.object({ username: usernameRule, password: passwordRule });
+const bioBody = z.object({ bio: bioRule });
 const renameBody = z.object({ username: usernameRule });
 // 2-20 username characters: one letter would match too many people, and 20 is the longest username.
 const searchQuery = z.object({ q: z.string().regex(/^[A-Za-z0-9_-]{2,20}$/) });
@@ -28,7 +30,7 @@ const SEARCH_LIMIT = 60;
 const SEARCH_WINDOW_MS = 60_000;
 
 /**
- * Builds the register / login / current-user / rename / change-password / logout routes.
+ * Builds the register / login / current-user / rename / bio / change-password / logout routes.
  * Routes only parse input and shape responses; logic lives in the auth service and repository.
  */
 export function createUserRoutes(deps: { auth: AuthService; users: UserRepository; requireAuth: RequestHandler }): Router {
@@ -105,11 +107,11 @@ export function createUserRoutes(deps: { auth: AuthService; users: UserRepositor
 
   // Current user (never includes the password hash). requireAuth already loaded the row, so no second lookup.
   router.get("/api/users/me", deps.requireAuth, (req, res) => {
-    const { userId, username, email, createdAt } = (req as AuthedRequest).user;
-    res.json({ user: { id: userId, username, email, createdAt } });
+    const { userId, username, email, bio, createdAt } = (req as AuthedRequest).user;
+    res.json({ user: { id: userId, username, email, bio, createdAt } });
   });
 
-  // Username autocomplete for @mentions. Returns only id and username.
+  // Username search for @mentions and the Friends page, friends first. Returns only id and username.
   router.get("/api/users/search", deps.requireAuth, searchLimiter, async (req, res) => {
     const query = searchQuery.safeParse(req.query);
     if (!query.success) {
@@ -140,6 +142,17 @@ export function createUserRoutes(deps: { auth: AuthService; users: UserRepositor
       }
       throw err;
     }
+  });
+
+  // Save the bio shown on the profile page; an empty one clears it.
+  router.put("/api/users/me/bio", deps.requireAuth, async (req, res) => {
+    const body = bioBody.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ message: body.error.issues[0].message });
+      return;
+    }
+    await deps.users.updateBio((req as AuthedRequest).user.userId, body.data.bio);
+    res.json({ bio: body.data.bio });
   });
 
   // Change password. Responds with a fresh token because this revokes all older ones, including the caller's.

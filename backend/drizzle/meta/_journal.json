@@ -64,6 +64,20 @@
       "when": 1797910420401,
       "tag": "0008_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798043540834,
+      "tag": "0009_friendships",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798046358071,
+      "tag": "0010_user_bio",
+      "breakpoints": true
     }
   ]
 }
