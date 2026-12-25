@@ -17,10 +17,11 @@ function isValidScore(score: number): boolean {
 }
 
 /** How to order, and which slice of, a user's rating history. */
-export type HistoryOptions = { sort: "newest" | "oldest" | "highest" | "lowest"; limit: number; offset: number };
+export type HistoryOptions = { sort: "newest" | "oldest" | "highest" | "lowest"; limit: number; offset: number; withNotes?: boolean };
 
 /** One row of a user's rating history. */
 export type HistoryEntry = {
+  ratingId: string;
   mealId: string;
   serviceDate: string;
   hall: string;
@@ -29,7 +30,51 @@ export type HistoryEntry = {
   score: number;
   ratedAt: Date;
   isFavorite: boolean;
+  /** How many comments the rating has. */
+  commentCount: number;
+  /** The owner's private note. Missing unless it was asked for with `withNotes`. */
+  note?: string | null;
 };
+
+/**
+ * What every history entry is read from. The private note is left out on purpose: a query must add it itself, so
+ * one that forgets about notes can't leak them (*secure by default*).
+ */
+const entryColumns = {
+  ratingId: ratings.id,
+  mealId: meals.id,
+  serviceDate: meals.serviceDate,
+  hall: meals.hall,
+  mealType: meals.mealType,
+  items: meals.items,
+  score: ratings.score,
+  ratedAt: ratings.updatedAt,
+  slot: favorites.slot,
+  // A subquery and not a join: a join would repeat the rating once per comment.
+  commentCount: sql<number>`(SELECT count(*)::int FROM rating_comments c WHERE c.rating_id = ${ratings.id})`,
+};
+/** One row read with `entryColumns`. */
+type EntryRow = Omit<HistoryEntry, "score" | "isFavorite" | "note"> & { score: string; slot: number | null };
+
+/**
+ * Turns a row into a history entry: the score as a number, and "is a favorite" instead of the slot. Fields are
+ * named one by one, so anything else on the row (like a note) is not passed on.
+ * @param r One row read with `entryColumns`.
+ */
+function toEntry(r: EntryRow): HistoryEntry {
+  return {
+    ratingId: r.ratingId,
+    mealId: r.mealId,
+    serviceDate: r.serviceDate,
+    hall: r.hall,
+    mealType: r.mealType,
+    items: r.items,
+    score: Number(r.score),
+    ratedAt: r.ratedAt,
+    isFavorite: r.slot !== null,
+    commentCount: r.commentCount,
+  };
+}
 
 /**
  * Builds the rating data-access object.
@@ -44,6 +89,8 @@ export function createRatingRepository(db: Db) {
      * then rating time, so pages stay stable.
      * @param opts.sort "newest" or "oldest" (by meal day), "highest" or "lowest" score.
      * @param opts.limit Page size. @param opts.offset Rows to skip.
+     * @param opts.withNotes True adds the private notes. Off unless asked for, so a route that forgets about
+     *   notes can't leak them. Only for the owner's own history (SystemDesign.md #46).
      * @returns The page of entries (score as a number) and `total`, the user's full rating count.
      */
     async listUserHistory(userId: string, opts: HistoryOptions): Promise<{ entries: HistoryEntry[]; total: number }> {
@@ -60,16 +107,7 @@ export function createRatingRepository(db: Db) {
       ];
       const [rows, [{ total }]] = await Promise.all([
         db
-          .select({
-            mealId: meals.id,
-            serviceDate: meals.serviceDate,
-            hall: meals.hall,
-            mealType: meals.mealType,
-            items: meals.items,
-            score: ratings.score,
-            ratedAt: ratings.updatedAt,
-            slot: favorites.slot,
-          })
+          .select({ ...entryColumns, note: ratings.note })
           .from(ratings)
           .innerJoin(meals, eq(ratings.mealId, meals.id))
           .leftJoin(favorites, and(eq(favorites.mealId, ratings.mealId), eq(favorites.userId, userId)))
@@ -80,18 +118,25 @@ export function createRatingRepository(db: Db) {
         db.select({ total: sql<number>`count(*)::int` }).from(ratings).where(eq(ratings.userId, userId)),
       ]);
       return {
-        entries: rows.map((r) => ({
-          mealId: r.mealId,
-          serviceDate: r.serviceDate,
-          hall: r.hall,
-          mealType: r.mealType,
-          items: r.items,
-          score: Number(r.score),
-          ratedAt: r.ratedAt,
-          isFavorite: r.slot !== null,
-        })),
+        entries: rows.map((r) => ({ ...toEntry(r), ...(opts.withNotes ? { note: r.note } : {}) })),
         total,
       };
+    },
+    /**
+     * Finds one rating with its meal and owner, for the page a notification opens. Never includes the private
+     * note. It does NOT check who is asking: the caller must do that first.
+     * @param ratingId The rating.
+     * @returns The owner and the entry (as in the history), or null if the rating doesn't exist.
+     */
+    async findEntry(ratingId: string): Promise<{ owner: { id: string; username: string }; entry: HistoryEntry } | null> {
+      const [row] = await db
+        .select({ ...entryColumns, ownerId: users.id, ownerName: users.username })
+        .from(ratings)
+        .innerJoin(meals, eq(ratings.mealId, meals.id))
+        .innerJoin(users, eq(ratings.userId, users.id))
+        .leftJoin(favorites, and(eq(favorites.mealId, ratings.mealId), eq(favorites.userId, ratings.userId)))
+        .where(eq(ratings.id, ratingId));
+      return row ? { owner: { id: row.ownerId, username: row.ownerName }, entry: toEntry(row) } : null;
     },
     /**
      * Saves the user's rating for a meal and returns the meal's new average and count, all in ONE SQL
@@ -164,24 +209,33 @@ export function createRatingRepository(db: Db) {
       return { mealId: row.meal_id, created: row.created, average: Number(row.average), count: Number(row.count) };
     },
     /**
-     * Deletes the user's rating for a meal and, in the same statement, their favorite for it (a favorite
-     * only makes sense for a rated meal). The meal's average and count change because they are computed
+     * Saves, replaces or removes the private note on the user's rating. Leaves `updated_at` alone: that is the
+     * rating time, which the history sorts by. Only ever touches this user's rows.
+     * @param userId The logged-in user (from the token, never from the request).
+     * @param mealId The rated meal.
+     * @param note The new note (validated by the caller), or null for none.
+     * @returns true if saved, false if the user has no rating for that meal.
+     */
+    async setNote(userId: string, mealId: string, note: string | null): Promise<boolean> {
+      const rows = await db
+        .update(ratings)
+        .set({ note })
+        .where(and(eq(ratings.userId, userId), eq(ratings.mealId, mealId)))
+        .returning({ id: ratings.id });
+      return rows.length > 0;
+    },
+    /**
+     * Deletes the user's rating for a meal. The database deletes their favorite for it too (`favorites_rating_fk`,
+     * cascade), because a favorite only makes sense for a rated meal. The meal's average and count change because they are computed
      * from the ratings table. Only ever touches this user's rows.
      * @param userId The logged-in user (from the token, never from the request).
      * @param mealId The meal whose rating to delete.
      * @returns true if a rating was deleted, false if the user had no rating for that meal.
      */
     async deleteRating(userId: string, mealId: string): Promise<boolean> {
-      const rows = await db.execute<{ deleted: boolean }>(sql`
-        WITH f AS (
-          DELETE FROM favorites WHERE user_id = ${userId}::uuid AND meal_id = ${mealId}::uuid
-        ),
-        r AS (
-          DELETE FROM ratings WHERE user_id = ${userId}::uuid AND meal_id = ${mealId}::uuid RETURNING 1
-        )
-        SELECT EXISTS (SELECT 1 FROM r) AS deleted
-      `);
-      return rows[0].deleted;
+      const rows = await db.execute(sql`
+        DELETE FROM ratings WHERE user_id = ${userId}::uuid AND meal_id = ${mealId}::uuid RETURNING 1`);
+      return rows.length > 0;
     },
     /**
      * Lists the days a user has rated something, for streaks. A day is the meal's service date (the day

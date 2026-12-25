@@ -2,7 +2,7 @@ import type { CommentRow, ThreadRow } from "./commentRepository";
 
 /**
  * Shapes a comment for the API: the author as an object (their id is needed for the avatar color,
- * SystemDesign.md #30/#39) plus `isMine` for the viewer.
+ * SystemDesign.md #30/#39), who is tagged (to link the tags), plus `isMine` for the viewer.
  * @param row Comment from the repository.
  * @param viewerId The caller's user id.
  * @param replies The comment's replies, already in API shape. Every comment has the field (empty for a
@@ -15,6 +15,7 @@ export function commentJson(row: CommentRow, viewerId: string, replies: object[]
     body: row.body,
     createdAt: row.createdAt,
     author: { id: row.authorId, username: row.username },
+    mentions: row.mentions,
     upvotes: row.upvotes,
     downvotes: row.downvotes,
     myVote: row.myVote,

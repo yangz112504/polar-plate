@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
-  check, date, index, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, timestamp, unique, uuid,
+  check, date, foreignKey, index, integer, jsonb, numeric, pgTable, primaryKey, smallint, text, timestamp, unique, uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
@@ -51,6 +51,8 @@ export const ratings = pgTable(
     userId: uuid("user_id").notNull().references(() => users.id),
     mealId: uuid("meal_id").notNull().references(() => meals.id),
     score: numeric("score", { precision: 2, scale: 1 }).notNull(),
+    // Private: only the rating's owner may ever read it (SystemDesign.md #46). Null means no note.
+    note: text("note"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -60,12 +62,14 @@ export const ratings = pgTable(
     // column), so this one keeps "all ratings of a meal" and the stats joins fast (SystemDesign.md #36).
     index("ratings_meal_id_idx").on(t.mealId),
     check("score_range_half_steps", sql`${t.score} >= 0.5 AND ${t.score} <= 5.0 AND (${t.score} * 2) = floor(${t.score} * 2)`),
+    // A null note passes, like a null bio.
+    check("ratings_note_length", sql`char_length(${t.note}) BETWEEN 1 AND 500`),
   ],
 ).enableRLS();
 
 /**
- * One row = one meal a user pinned as a favorite. A user can only favorite a meal they rated (checked
- * when adding), and has at most 3 favorites: `slot` is 1-3 and each slot is used once per user.
+ * One row = one meal a user pinned as a favorite. A user can only favorite a meal they rated (the foreign key
+ * to `ratings`), and has at most 3 favorites: `slot` is 1-3 and each slot is used once per user.
  */
 export const favorites = pgTable(
   "favorites",
@@ -78,6 +82,9 @@ export const favorites = pgTable(
   },
   (t) => [
     unique().on(t.userId, t.mealId),
+    // Deleting a rating deletes its favorite (cascade). Without this, pinning at that same moment could leave a
+    // favorite that is shown nowhere but still uses a slot.
+    foreignKey({ name: "favorites_rating_fk", columns: [t.userId, t.mealId], foreignColumns: [ratings.userId, ratings.mealId] }).onDelete("cascade"),
     // The database itself caps favorites at 3 per user, even if two requests race.
     unique("favorites_user_slot_unique").on(t.userId, t.slot),
     check("favorites_slot_range", sql`${t.slot} >= 1 AND ${t.slot} <= 3`),
@@ -112,6 +119,31 @@ export const comments = pgTable(
 ).enableRLS();
 
 /**
+ * One row = one comment on someone's rating, for the rating's owner and that person's friends only
+ * (SystemDesign.md #46). Kept apart from `comments`, which the whole campus can read. Deleting the rating
+ * deletes its comments (cascade).
+ */
+export const ratingComments = pgTable(
+  "rating_comments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ratingId: uuid("rating_id").notNull().references(() => ratings.id, { onDelete: "cascade" }),
+    authorId: uuid("author_id").notNull().references(() => users.id),
+    // The top comment this replies to; null for a top comment. Threads are one level deep.
+    parentId: uuid("parent_id").references((): AnyPgColumn => ratingComments.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    // Serves "newest comments on this rating", the count in the history, and the cascade delete.
+    index("rating_comments_rating_created_idx").on(t.ratingId, t.createdAt),
+    // Serves "newest replies of this comment" and the cascade delete.
+    index("rating_comments_parent_created_idx").on(t.parentId, t.createdAt),
+    check("rating_comments_body_length", sql`char_length(${t.body}) BETWEEN 1 AND 500`),
+  ],
+).enableRLS();
+
+/**
  * One row = one user's vote on one comment: +1 (up) or -1 (down). The primary key allows one vote per
  * user per comment, so switching a vote is an upsert and double voting is impossible even under a race.
  * Deleting a comment deletes its votes (cascade).
@@ -133,29 +165,33 @@ export const commentVotes = pgTable(
 ).enableRLS();
 
 /**
- * One row = one message in a user's inbox: a comment that replies to them or tags them (Step 10).
+ * One row = one message in a user's inbox: a campus comment that replies to them or tags them (Step 10), or a
+ * comment on a rating that is theirs, answers them or tags them (Step 14). Exactly one of the two comment columns is set.
  * The sender and the text are not copied here; they come from the comment, so a rename or a delete always
- * shows. One message per person per comment, enforced by the unique key. Kept for 7 days.
+ * shows. One message per person per comment, enforced by the unique keys. Never expires (SystemDesign.md #48).
  */
 export const notifications = pgTable(
   "notifications",
   {
     id: uuid("id").primaryKey().defaultRandom(),
     recipientId: uuid("recipient_id").notNull().references(() => users.id),
-    commentId: uuid("comment_id").notNull().references(() => comments.id, { onDelete: "cascade" }),
-    kind: text("kind").$type<"reply" | "mention">().notNull(),
+    commentId: uuid("comment_id").references(() => comments.id, { onDelete: "cascade" }),
+    ratingCommentId: uuid("rating_comment_id").references(() => ratingComments.id, { onDelete: "cascade" }),
+    // 'comment' = someone commented on your rating.
+    kind: text("kind").$type<"reply" | "mention" | "comment">().notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     // Null until the recipient opens the message.
     readAt: timestamp("read_at", { withTimezone: true }),
   },
   (t) => [
-    // comment_id first, so this index also serves the cascade when a comment is deleted.
+    // The comment first, so these indexes also serve the cascade when a comment is deleted. Rows where it is null
+    // never clash: SQL doesn't count two nulls as equal.
     unique().on(t.commentId, t.recipientId),
+    unique().on(t.ratingCommentId, t.recipientId),
     // Serves "this user's newest messages" and the unread count.
     index("notifications_recipient_created_idx").on(t.recipientId, t.createdAt),
-    // Serves the cleanup of everyone's expired messages.
-    index("notifications_created_idx").on(t.createdAt),
-    check("notifications_kind", sql`${t.kind} IN ('reply', 'mention')`),
+    check("notifications_kind", sql`${t.kind} IN ('reply', 'mention', 'comment')`),
+    check("notifications_one_comment", sql`num_nonnulls(${t.commentId}, ${t.ratingCommentId}) = 1`),
   ],
 ).enableRLS();
 

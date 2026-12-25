@@ -1,5 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db/client";
+import { parseMentions } from "./parseMentions";
 
 /** Most top comments returned for one meal (newest first). Pagination can come when a meal gets this many. */
 export const COMMENT_LIST_LIMIT = 100;
@@ -22,6 +23,8 @@ export type CommentRow = {
   upvotes: number;
   downvotes: number;
   myVote: VoteValue | 0;
+  /** The existing users tagged in `body`, each once, in order of appearance. */
+  mentions: { id: string; username: string }[];
 };
 
 /** A top comment with its replies, oldest first. */
@@ -54,11 +57,24 @@ export type RawComment = {
   upvotes: number;
   downvotes: number;
   my_vote: number;
+  tag_candidates: { id: string; username: string }[];
 };
 
 /**
+ * The `tag_candidates` column of a comment query: the users whose name follows an @ in the comment `c`. Looked up
+ * inside the query, so knowing who is tagged costs no extra round trip. The pattern is deliberately a little loose
+ * (it also matches inside an email address); `toComment` applies the exact rule, so that lives only in `parseMentions`.
+ */
+export const TAG_CANDIDATES = sql`(
+  SELECT coalesce(json_agg(json_build_object('id', t.id, 'username', t.username)), '[]'::json)
+  FROM users t
+  WHERE t.username IN (SELECT (regexp_matches(c.body, '@([A-Za-z0-9_-]{3,20})', 'g'))[1])
+) AS tag_candidates`;
+
+/**
  * Converts a raw row into the API's camelCase shape. The driver may hand timestamps back as a Date or a
- * string depending on configuration, so both are normalized to an ISO string.
+ * string depending on configuration, so both are normalized to an ISO string. Of the tag candidates, only those
+ * that `parseMentions` finds in the text are kept.
  * @param row One row from a comment query.
  */
 export function toComment(row: RawComment): CommentRow {
@@ -72,6 +88,7 @@ export function toComment(row: RawComment): CommentRow {
     upvotes: row.upvotes,
     downvotes: row.downvotes,
     myVote: row.my_vote as VoteValue | 0,
+    mentions: parseMentions(row.body).flatMap((name) => row.tag_candidates.filter((t) => t.username === name)),
   };
 }
 
@@ -128,7 +145,8 @@ export function createCommentRepository(db: Db) {
         c.id, c.parent_id, c.body, c.created_at, c.user_id AS author_id, u.username,
         count(v.value) FILTER (WHERE v.value = 1)::int AS upvotes,
         count(v.value) FILTER (WHERE v.value = -1)::int AS downvotes,
-        coalesce(max(v.value) FILTER (WHERE v.user_id = ${viewerId}::uuid), 0)::int AS my_vote
+        coalesce(max(v.value) FILTER (WHERE v.user_id = ${viewerId}::uuid), 0)::int AS my_vote,
+        ${TAG_CANDIDATES}
       FROM shown
       JOIN comments c ON c.id = shown.id
       JOIN users u ON u.id = c.user_id

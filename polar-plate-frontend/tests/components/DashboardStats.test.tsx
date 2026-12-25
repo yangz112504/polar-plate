@@ -208,6 +208,22 @@ describe("DashboardStats", () => {
   });
 
   describe("Ratings per day chart", () => {
+    // From /code-review: a busiest bar of 9 or 10 gave 0, 2.5, 5, 7.5, 10, but nobody can give half a rating.
+    it.each([
+      [0, [0, 2, 4, 6]],
+      [9, [0, 5, 10]],
+      [10, [0, 5, 10]],
+      [22, [0, 10, 20, 30]],
+      [90, [0, 25, 50, 75, 100]], // 25 is a whole step, so it stays
+    ])("with a busiest bar of %i, the axis has only whole numbers", async (busiest, expected) => {
+      mockApi({ ...stats, perDay: stats.perDay.map((d, i) => day(d.date, i === 0 ? busiest : 0, 0)) });
+      render(<DashboardStats />);
+      const chart = await screen.findByRole("figure", { name: "Ratings per day" });
+      // The axis numbers are the ones right-aligned against the chart.
+      const axis = [...chart.querySelectorAll('svg text[text-anchor="end"]')].map((t) => Number(t.textContent));
+      expect(axis).toEqual(expected);
+    });
+
     it("has a legend naming both halls", async () => {
       mockApi();
       render(<DashboardStats />);

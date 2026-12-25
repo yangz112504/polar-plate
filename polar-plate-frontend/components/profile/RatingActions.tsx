@@ -16,6 +16,8 @@ interface RatingActionsProps {
   onToggleExpanded: () => void;
   /** Adds "Pin to favorites" / "Remove from favorites". Your own History only. */
   onToggleFavorite?: () => void;
+  /** Adds "Add note" / "Edit note". Your own History only. */
+  onEditNote?: () => void;
   /** Adds "Delete rating". Your own History only. */
   onAskDelete?: () => void;
   /** True while a request for this rating is in flight. */
@@ -24,12 +26,12 @@ interface RatingActionsProps {
 
 /**
  * The three-dot menu of one rating, shared by the History page and profiles. Only the items it gets a
- * function for are shown, so a profile can't offer pin or delete by accident. A disclosure button
+ * function for are shown, so a profile can't offer pin, note or delete by accident. A disclosure button
  * (`aria-expanded`), like the account menu. It closes after a choice, on Escape (focus goes back to the
  * button), on a press outside and when keyboard focus leaves it, so only one is ever open.
  * Side effects: document listeners while open.
  */
-function RatingActions({ entry, expanded, onToggleExpanded, onToggleFavorite, onAskDelete, disabled }: RatingActionsProps) {
+function RatingActions({ entry, expanded, onToggleExpanded, onToggleFavorite, onEditNote, onAskDelete, disabled }: RatingActionsProps) {
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef<HTMLSpanElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -89,6 +91,11 @@ function RatingActions({ entry, expanded, onToggleExpanded, onToggleFavorite, on
           <button type="button" onClick={choose(onToggleExpanded)} className={itemClass}>
             {expanded ? "Show main dishes only" : "View full menu"}
           </button>
+          {onEditNote && (
+            <button type="button" onClick={choose(onEditNote)} className={itemClass}>
+              {entry.note ? "Edit note" : "Add note"}
+            </button>
+          )}
           {onAskDelete && (
             <button type="button" onClick={choose(onAskDelete)} className={`${itemClass} text-brick`}>
               Delete rating

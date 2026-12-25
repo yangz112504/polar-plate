@@ -8,6 +8,9 @@ import { findActiveMention, insertMention, type ActiveMention } from "@/lib/ment
 /** How long typing must pause before a search is sent. */
 const DEBOUNCE_MS = 200;
 
+/** Most names suggested at once from a given list; the server's search has the same limit. */
+const MAX_SUGGESTIONS = 5;
+
 type Person = { id: string; username: string };
 
 interface MentionTextareaProps {
@@ -21,6 +24,11 @@ interface MentionTextareaProps {
   readOnly: boolean;
   /** Id of the element describing the box (the character counter). */
   describedBy: string;
+  /**
+   * The only people to suggest, when not everybody can be tagged. Without it the whole campus is searched. Must
+   * keep its identity between renders (state or useMemo), because a new list resets the selection.
+   */
+  people?: Person[];
 }
 
 /**
@@ -31,9 +39,9 @@ interface MentionTextareaProps {
  * Searches are *debounced* (sent after a short pause, not per letter), and an answer that arrives after
  * the text has changed is ignored. A failed search simply shows no list: tagging still works by typing the
  * full name.
- * Side effects: GET /api/users/search while a tag is being typed.
+ * Side effects: GET /api/users/search while a tag is being typed, unless `people` is given.
  */
-function MentionTextarea({ value, onChange, inputRef, label, placeholder, readOnly, describedBy }: MentionTextareaProps) {
+function MentionTextarea({ value, onChange, inputRef, label, placeholder, readOnly, describedBy, people: candidates }: MentionTextareaProps) {
   const [mention, setMention] = useState<ActiveMention | null>(null);
   const [people, setPeople] = useState<Person[]>([]);
   const [index, setIndex] = useState(0);
@@ -46,6 +54,11 @@ function MentionTextarea({ value, onChange, inputRef, label, placeholder, readOn
   useEffect(() => {
     if (query === undefined) {
       setPeople([]);
+      return;
+    }
+    if (candidates) {
+      setPeople(candidates); // `shown` below picks the ones that fit
+      setIndex(0);
       return;
     }
     // Set when the query changes or the component goes away, so a late answer is dropped.
@@ -67,7 +80,7 @@ function MentionTextarea({ value, onChange, inputRef, label, placeholder, readOn
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query, frontEndUrl]);
+  }, [query, candidates, frontEndUrl]);
 
   // React moves the caret to the end when it sets a new value, so put it back behind the inserted name.
   // A layout effect runs before the browser paints, so the caret never visibly jumps.
@@ -78,7 +91,8 @@ function MentionTextarea({ value, onChange, inputRef, label, placeholder, readOn
   }, [value, inputRef]);
 
   // While the next answer is on its way, keep only the old suggestions that still fit what was typed.
-  const shown = query === undefined ? [] : people.filter((p) => p.username.toLowerCase().startsWith(query.toLowerCase()));
+  const shown =
+    query === undefined ? [] : people.filter((p) => p.username.toLowerCase().startsWith(query.toLowerCase())).slice(0, MAX_SUGGESTIONS);
   const open = shown.length > 0;
   const optionId = (i: number) => `${listId}-${i}`;
 

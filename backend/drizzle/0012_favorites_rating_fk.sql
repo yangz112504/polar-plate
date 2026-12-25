@@ -1,0 +1,1 @@
+ALTER TABLE "favorites" ADD CONSTRAINT "favorites_rating_fk" FOREIGN KEY ("user_id","meal_id") REFERENCES "public"."ratings"("user_id","meal_id") ON DELETE cascade ON UPDATE no action;

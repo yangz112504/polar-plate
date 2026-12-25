@@ -1,10 +1,14 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import Comments from "@/components/Comments";
 import MealMenu from "@/components/profile/MealMenu";
+import RatedMeal from "@/components/profile/RatedMeal";
+import RatingActions from "@/components/profile/RatingActions";
+import RatingComments from "@/components/profile/RatingComments";
 import { formatShortDate } from "@/components/stats/format";
-import { useMessageThread } from "@/lib/useMessageThread";
+import { useMessageThread, type RatedInfo } from "@/lib/useMessageThread";
 
 interface MessageThreadProps {
   messageId: string;
@@ -13,21 +17,63 @@ interface MessageThreadProps {
 }
 
 /**
- * The conversation behind one message: the meal and what it served, then the comments, with the one the
- * message is about pointed out. Today's
+ * What a message about a comment on a rating opens: only that rating, as on its owner's profile, with its comments
+ * already open and the one the message is about pointed out. You can answer whatever day the meal was.
+ */
+function RatingConversation({ owner, entry, highlightId }: RatedInfo) {
+  const [expanded, setExpanded] = useState(false);
+  const [commentCount, setCommentCount] = useState(entry.commentCount);
+  return (
+    <section>
+      <h2 className="mb-3 text-xl font-semibold [overflow-wrap:anywhere]">
+        {owner.isMe ? (
+          "Your rating"
+        ) : (
+          <Link
+            href={`/people/${owner.id}`}
+            className="underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brick"
+          >
+            {`${owner.username}'s rating`}
+          </Link>
+        )}
+      </h2>
+      <ul>
+        <RatedMeal
+          entry={entry}
+          expanded={expanded}
+          actions={<RatingActions entry={entry} expanded={expanded} onToggleExpanded={() => setExpanded((e) => !e)} />}
+        >
+          <RatingComments
+            entry={entry}
+            count={commentCount}
+            onCount={setCommentCount}
+            ownerName={owner.isMe ? undefined : owner.username}
+            highlightId={highlightId}
+          />
+        </RatedMeal>
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * The conversation behind one message. For a comment on a rating see `RatingConversation`. For a campus comment:
+ * the meal and what it served, then the comments, with the one the message is about pointed out. Today's
  * conversations work like the comments sheet (reply, vote, delete your own); older ones are read-only,
  * because only today's meals take comments.
  */
 function MessageThread({ messageId, onRead }: MessageThreadProps) {
   const [fullMenu, setFullMenu] = useState(false);
-  const { status, info, thread } = useMessageThread(messageId, onRead);
+  const { status, info, rated, thread } = useMessageThread(messageId, onRead);
 
   if (status === "loading") return <p className="text-ink-soft">Loading conversation...</p>;
   if (status === "failed") return <p className="text-ink-soft">Couldn&apos;t load this conversation.</p>;
+  // The key gives another message a fresh start, instead of the previous one's open menu, draft and comments.
+  if (status === "ready" && rated) return <RatingConversation key={messageId} {...rated} />;
   // An empty list means the user just deleted the top comment, which ends the conversation.
   const top = thread.comments[0];
   if (status === "missing" || !info || !top) {
-    return <p className="text-ink-soft">This conversation is no longer available. It may have expired or been deleted.</p>;
+    return <p className="text-ink-soft">This conversation is no longer available. It may have been deleted.</p>;
   }
 
   const { hall, meal, date, items } = info.meal;

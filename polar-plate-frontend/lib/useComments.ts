@@ -14,6 +14,8 @@ export type CommentItem = {
   body: string;
   createdAt: string;
   author: { id: string; username: string };
+  /** The people tagged in `body`. Missing if an older server answered; then no tag is a link. */
+  mentions?: { id: string; username: string }[];
   upvotes: number;
   downvotes: number;
   myVote: Vote;

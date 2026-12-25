@@ -8,6 +8,7 @@ import { toast } from "react-toastify";
 
 type Menu = { category: string; items: string[] }[] | null;
 type Entry = {
+  ratingId: string; commentCount: number;
   mealId: string; serviceDate: string; hall: string; mealType: string; items: Menu;
   score: number; ratedAt: string; isFavorite: boolean;
 };
@@ -21,6 +22,7 @@ const FULL_MENU: Menu = [
 /** Builds one history entry; every meal id is unique per (hall, meal type, date). */
 function entry(hall: string, mealType: string, date: string, score: number, extra: Partial<Entry> = {}): Entry {
   return {
+    ratingId: `r-${hall}-${mealType}-${date}`, commentCount: 0,
     mealId: `${hall}-${mealType}-${date}`, serviceDate: date, hall, mealType, items: FULL_MENU,
     score, ratedAt: `${date}T17:00:00.000Z`, isFavorite: false, ...extra,
   };

@@ -1,4 +1,5 @@
 import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import MessageList from "@/components/profile/MessageList";
 
@@ -76,11 +77,12 @@ describe("MessageList", () => {
     expect(container.querySelector("img")).toBeNull();
   });
 
-  it("explains an empty inbox, including the 7 days", async () => {
+  it("explains an empty inbox, without a time limit", async () => {
     mockApi([]);
     render(<MessageList />);
     expect(await screen.findByText("No replies or tags yet")).toBeInTheDocument();
-    expect(screen.getByText(/7 days/)).toBeInTheDocument();
+    expect(screen.getByText(/replies to your comments and @tags show up here/i)).toBeInTheDocument();
+    expect(screen.queryByText(/7 days/)).not.toBeInTheDocument();
   });
 
   it("says so when loading fails", async () => {
@@ -88,5 +90,77 @@ describe("MessageList", () => {
     mockApi([], 500);
     render(<MessageList />);
     expect(await screen.findByText("Couldn't load your replies and tags.")).toBeInTheDocument();
+  });
+});
+
+// Step 14, slice 5: messages no longer expire, so the list loads 20 at a time.
+describe("Show older", () => {
+  const CURSOR = "2026-11-12 10:00:00.123456+00|m1"; // has characters that must be encoded in an address
+
+  /** Fake server with two pages: "newest" and then "older". `olderStatus` is asked for each older request. */
+  function mockPages(olderStatus: () => number = () => 200) {
+    const older: (string | null)[] = []; // the `before` of each request for an older page
+    vi.stubGlobal("fetch", async (url: string) => {
+      const before = new URL(url, "http://x").searchParams.get("before");
+      if (before === null) {
+        return { ok: true, status: 200, json: async () => ({ messages: [message({ body: "newest" })], asOf: "t1", nextCursor: CURSOR }) };
+      }
+      older.push(before);
+      const status = olderStatus();
+      return { ok: status < 400, status, json: async () => ({ messages: [message({ id: "m2", body: "older" })], asOf: "t2", nextCursor: null }) };
+    });
+    return older;
+  }
+  const button = () => screen.findByRole("button", { name: "Show older" });
+
+  it("adds the older messages below, and goes away when there are no more", async () => {
+    const older = mockPages();
+    render(<MessageList />);
+    await userEvent.click(await button());
+    expect(await screen.findByText("older")).toBeInTheDocument();
+    const rows = screen.getAllByRole("listitem");
+    expect(rows.map((r) => r.textContent?.includes("newest"))).toEqual([true, false]);
+    expect(older).toEqual([CURSOR]);
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("is not there when everything fits", async () => {
+    mockApi([message()]);
+    render(<MessageList />);
+    await screen.findByRole("listitem");
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("pressing it twice loads the page once", async () => {
+    const older = mockPages();
+    render(<MessageList />);
+    await userEvent.dblClick(await button());
+    await screen.findByText("older");
+    expect(older).toHaveLength(1);
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+  });
+
+  it("when it fails, the list stays and you can try again", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    let status = 500;
+    mockPages(() => status);
+    render(<MessageList />);
+    await userEvent.click(await button());
+    expect(await screen.findByText("Couldn't load older notifications.")).toBeInTheDocument();
+    expect(screen.getByText("newest")).toBeInTheDocument();
+    status = 200;
+    await userEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("older")).toBeInTheDocument();
+    expect(screen.queryByText("Couldn't load older notifications.")).not.toBeInTheDocument();
+  });
+
+  // Otherwise something that arrived since the page opened would be reported as seen without being on screen.
+  it("only the first page tells the page what was seen", async () => {
+    mockPages();
+    const onLoaded = vi.fn();
+    render(<MessageList onLoaded={onLoaded} />);
+    await userEvent.click(await button());
+    await screen.findByText("older");
+    expect(onLoaded.mock.calls).toEqual([["t1"]]);
   });
 });

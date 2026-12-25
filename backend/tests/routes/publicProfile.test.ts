@@ -121,7 +121,7 @@ describe("GET /api/users/:userId/profile", () => {
 });
 
 describe("GET /api/users/:userId/history", () => {
-  it("gives a friend the owner's ratings, favorites first, in the same shape as your own history", async () => {
+  it("gives a friend the owner's ratings, favorites first, in the same shape as your own history but without the private note", async () => {
     const pinned = await rate(ann, "2026-11-10", "Dinner", 5);
     await rate(ann, "2026-11-12", "Lunch", 3);
     await favorites.add(ann.id, pinned);
@@ -129,7 +129,11 @@ describe("GET /api/users/:userId/history", () => {
     const res = await get(fay, ann.id, "history");
     expect(res.status).toBe(200);
     expect(res.body.entries.map((e: { score: number; isFavorite: boolean }) => [e.score, e.isFavorite])).toEqual([[5, true], [3, false]]);
-    expect(res.body).toEqual((await get(ann, "me", "history")).body);
+    const own = (await get(ann, "me", "history")).body;
+    // Step 14: your own history also has `note` on every entry. toStrictEqual, so not even an empty field is allowed here.
+    expect(own.entries.every((e: object) => "note" in e)).toBe(true);
+    const withoutNotes = own.entries.map(({ note: _note, ...rest }: { note: string | null }) => rest);
+    expect(res.body).toStrictEqual({ entries: withoutNotes, total: own.total });
     expect((await get(ann, ann.id, "history")).body).toEqual(res.body);
   });
 

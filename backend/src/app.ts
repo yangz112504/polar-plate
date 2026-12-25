@@ -11,6 +11,7 @@ import { createFriendRepository } from "./friends/friendRepository";
 import { createMenuRoutes } from "./menus/menuRoutes";
 import { createMealRepository } from "./meals/mealRepository";
 import { createNotificationRepository } from "./notifications/notificationRepository";
+import { createRatingCommentRepository } from "./ratings/ratingCommentRepository";
 import { createRatingRepository } from "./ratings/ratingRepository";
 import { createRequireAuth } from "./routes/authMiddleware";
 import { createCommentRoutes } from "./routes/commentRoutes";
@@ -19,6 +20,7 @@ import { createHistoryRoutes } from "./routes/historyRoutes";
 import { createMessageRoutes } from "./routes/messageRoutes";
 import { createNotificationRoutes } from "./routes/notificationRoutes";
 import { createProfileRoutes } from "./routes/profileRoutes";
+import { createRatingCommentRoutes } from "./routes/ratingCommentRoutes";
 import { createRatingRoutes } from "./routes/ratingRoutes";
 import { createStatsRoutes } from "./routes/statsRoutes";
 import { createStreakRoutes } from "./routes/streakRoutes";
@@ -46,6 +48,7 @@ export function createApp(deps: AppDeps): Express {
   const users = createUserRepository(deps.db);
   const meals = createMealRepository(deps.db);
   const ratings = createRatingRepository(deps.db);
+  const ratingComments = createRatingCommentRepository(deps.db);
   const favorites = createFavoriteRepository(deps.db);
   const stats = createStatsRepository(deps.db);
   const comments = createCommentRepository(deps.db);
@@ -69,8 +72,9 @@ export function createApp(deps: AppDeps): Express {
   app.use(createUserRoutes({ auth, users, requireAuth }));
   app.use(createHistoryRoutes({ ratings, favorites, requireAuth }));
   app.use(createRatingRoutes({ ratings, meals, requireAuth, now }));
+  app.use(createRatingCommentRoutes({ ratingComments, friends, requireAuth }));
   app.use(createCommentRoutes({ comments, postComment: createPostComment(deps.db), meals, requireAuth, now }));
-  app.use(createMessageRoutes({ notifications, comments, requireAuth, now }));
+  app.use(createMessageRoutes({ notifications, comments, ratings, requireAuth, now }));
   app.use(createNotificationRoutes({ notifications, requireAuth }));
   app.use(createFriendRoutes({ friends, requireAuth }));
   // After the user and history routes: /api/users/me/... must reach those, not "/api/users/:userId/...".

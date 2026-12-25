@@ -1,11 +1,19 @@
-import { sql } from "drizzle-orm";
+import { sql, type SQL } from "drizzle-orm";
 
 /**
- * SQL for "now" as text, e.g. '2026-12-24T12:00:00.123456Z'. The database's clock, because `created_at` uses it
- * too, and the server's clock could run a little ahead. Text, because a JavaScript Date drops the microseconds, and
- * something created in the same millisecond would then look newer than the list it was part of.
+ * Builds the SQL that turns a time into text without losing anything, e.g. '2026-12-24T12:00:00.123456Z'. A
+ * JavaScript Date drops the microseconds, so two things from the same millisecond would look equally old.
+ * @param time SQL for a `timestamptz` value.
  */
-export const AS_OF = sql`to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+export function exactTime(time: SQL): SQL {
+  return sql`to_char(${time} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+}
+
+/**
+ * SQL for "now" as text. The database's clock, because `created_at` uses it too, and the server's clock could run
+ * a little ahead. Exact, or something created in the same millisecond would look newer than the list it was part of.
+ */
+export const AS_OF = exactTime(sql`now()`);
 
 /**
  * Builds the SQL for the time until which a user has seen their notifications (`users.notifications_seen_at`, a

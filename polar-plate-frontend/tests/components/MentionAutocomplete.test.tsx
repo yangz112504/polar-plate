@@ -8,7 +8,7 @@ import { useComments } from "@/lib/useComments";
 
 const USERS = [{ id: "u1", username: "bob" }, { id: "u2", username: "bobby" }];
 const COMMENT = {
-  id: "c1", parentId: null, body: "hey @bob try it", createdAt: new Date().toISOString(), author: { id: "u9", username: "ann" },
+  id: "c1", parentId: null, body: "hey @bob try it", mentions: [{ id: "u-bob", username: "bob" }], createdAt: new Date().toISOString(), author: { id: "u9", username: "ann" },
   upvotes: 0, downvotes: 0, myVote: 0, isMine: false, replies: [],
 };
 

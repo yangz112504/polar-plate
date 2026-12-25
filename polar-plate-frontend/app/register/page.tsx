@@ -115,7 +115,7 @@ function RegisterPage() {
             <input
               type="text"
               id="username"
-              placeholder="e.g., foodie_bear (3-30 char)"
+              placeholder="e.g., foodie_bear (3-20 char)"
               {...register('username')} 
               className={`w-full px-4 py-2 border rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-brick focus:border-transparent transition-all duration-200
                           ${errors.username ? 'border-red-500' : 'border-line'}`}
@@ -165,7 +165,7 @@ function RegisterPage() {
             <input
               type="password"
               id="password"
-              placeholder="Minimum 6 characters"
+              placeholder="Minimum 8 characters"
               {...register('password')}
               className={`w-full px-4 py-2 border rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-brick focus:border-transparent transition-all duration-200
                           ${errors.password ? 'border-red-500' : 'border-line'}`}

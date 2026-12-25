@@ -9,7 +9,7 @@ import type { Person } from "@/lib/usePeopleSearch";
 
 /**
  * The friend requests waiting for your answer, with Accept and Decline (SystemDesign.md #43). They are read
- * from the friendships themselves (*single source of truth*), so unlike replies and tags they never expire.
+ * from the friendships themselves (*single source of truth*), so they can't get out of date.
  * Renders nothing while loading and when there are none.
  * Side effects: GET /api/friends when it appears.
  * @param onAnswered Called after a request was accepted or declined on the server.

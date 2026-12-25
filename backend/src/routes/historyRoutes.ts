@@ -32,7 +32,7 @@ export function createHistoryRoutes(deps: {
   router.use("/api/users/me/history", deps.requireAuth);
   router.use("/api/favorites", deps.requireAuth);
 
-  // The caller's rating history, one page at a time.
+  // The caller's rating history, one page at a time. The only route that sends private notes.
   router.get("/api/users/me/history", async (req, res) => {
     const query = historyQuery.safeParse(req.query);
     if (!query.success) {
@@ -40,7 +40,7 @@ export function createHistoryRoutes(deps: {
       return;
     }
     const userId = callerId(req);
-    res.json(await deps.ratings.listUserHistory(userId, query.data));
+    res.json(await deps.ratings.listUserHistory(userId, { ...query.data, withNotes: true }));
   });
 
   // Favorite (pin) a meal the caller has rated; at most 3. Idempotent.

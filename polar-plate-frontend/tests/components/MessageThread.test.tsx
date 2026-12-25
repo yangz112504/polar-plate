@@ -64,11 +64,11 @@ describe("MessageThread: reading", () => {
     expect(writes(fn)).toEqual(["PUT /api/messages/m1/read"]);
   });
 
-  it("a missing or expired message says so, and is not marked as read", async () => {
+  it("a missing message says so, without calling it expired, and is not marked as read", async () => {
     const fn = mockApi({ status: 404, body: { message: "Message not found" } });
     const onRead = vi.fn();
     render(<MessageThread messageId="m1" onRead={onRead} />);
-    expect(await screen.findByText(/no longer available/i)).toBeInTheDocument();
+    expect(await screen.findByText(/no longer available/i)).not.toHaveTextContent(/expired/i);
     expect(writes(fn)).toEqual([]);
     expect(onRead).not.toHaveBeenCalled();
   });

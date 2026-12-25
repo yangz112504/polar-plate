@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { ThumbsDown, ThumbsUp, X } from "lucide-react";
-import { useId, useRef, useState, type FormEvent, type RefObject } from "react";
+import { useId, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
+import CommentText from "@/components/CommentText";
 import MentionTextarea from "@/components/MentionTextarea";
 import ConfirmPrompt from "@/components/profile/ConfirmPrompt";
 import { avatarColors, avatarLetter } from "@/lib/avatar";
-import { isTaggable, splitMentions } from "@/lib/mentions";
+import { isTaggable } from "@/lib/mentions";
 import { relativeTime } from "@/lib/relativeTime";
 import { findComment, type CommentItem, type CommentThread } from "@/lib/useComments";
 
@@ -40,15 +41,17 @@ interface CommentBoxProps {
   posting: boolean;
   /** Lets the parent focus the box. */
   inputRef: RefObject<HTMLTextAreaElement | null>;
+  /** The only people who can be tagged; everybody if left out. Must keep its identity between renders. */
+  people?: { id: string; username: string }[];
 }
 
 /**
  * The white comment box: a textarea (with @username suggestions) with a live `n/500` counter and a Post button. Post is disabled
  * while the text is empty (spaces don't count) or too long, and while a post is in flight. The text is
  * cleared only after the server saved it, so nothing is lost when posting fails. While replying, a line
- * above the text names the person and has an ✕ to go back to a normal comment.
+ * above the text names the person and has an ✕ to go back to a normal comment. Also used for the comments on a rating.
  */
-function CommentBox({ text, onTextChange, replyingTo, onCancelReply, onPost, posting, inputRef }: CommentBoxProps) {
+export function CommentBox({ text, onTextChange, replyingTo, onCancelReply, onPost, posting, inputRef, people }: CommentBoxProps) {
   const counterId = useId();
   const tooLong = text.length > MAX_COMMENT_LENGTH;
   const canPost = text.trim().length > 0 && !tooLong && !posting;
@@ -89,6 +92,7 @@ function CommentBox({ text, onTextChange, replyingTo, onCancelReply, onPost, pos
         placeholder="Share your thoughts here…"
         readOnly={posting}
         describedBy={counterId}
+        people={people}
       />
       <div className="mt-2 flex items-center justify-between gap-3">
         <span id={counterId} className={`text-[13px] tabular-nums ${tooLong ? "font-semibold text-brick" : "text-ink-soft"}`}>
@@ -138,13 +142,13 @@ function VoteButton({ kind, count, active, locked, onPress }: { kind: "up" | "do
  * The delete question, warning about replies that go with the comment.
  * @param replies How many replies the comment has.
  */
-function deleteQuestion(replies: number): string {
+export function deleteQuestion(replies: number): string {
   if (replies === 0) return "Delete this comment?";
   return `Delete this comment and its ${replies} ${replies === 1 ? "reply" : "replies"}?`;
 }
 
 /** Quiet text buttons on a card (Reply, Delete, View replies). */
-const TEXT_BUTTON =
+export const TEXT_BUTTON =
   "min-h-11 cursor-pointer rounded-full px-3 text-sm font-medium text-ink-soft transition-colors " +
   "hover:bg-panel hover:text-brick focus-visible:outline-2 focus-visible:outline-brick";
 
@@ -174,6 +178,8 @@ function CommentCard({ comment, thread, onReply, replyLocked, expanded = false, 
   const [deleting, setDeleting] = useState(false);
   const colors = avatarColors(comment.author.id);
   const locked = thread.votePending.has(comment.id);
+  // The server says who is really tagged; any other @name stays plain text.
+  const taggable = useMemo(() => new Map(comment.mentions?.map((p) => [p.username, p.id])), [comment.mentions]);
   const highlighted = comment.id === highlightId;
   // A tint and a brick edge; screen readers get aria-current instead.
   const look = comment.parentId
@@ -219,19 +225,7 @@ function CommentCard({ comment, thread, onReply, replyLocked, expanded = false, 
               {relativeTime(comment.createdAt)}
             </time>
           </div>
-          {/* Plain text only (React escapes it), never HTML. pre-wrap keeps line breaks. overflow-wrap:anywhere
-              (not Tailwind's break-words) also shrinks the card's minimum width, so one long word can't stretch it. */}
-          <p className="mt-0.5 whitespace-pre-wrap text-[15px] leading-snug text-ink [overflow-wrap:anywhere]">
-            {splitMentions(comment.body).map((part, i) =>
-              part.isMention ? (
-                <span key={i} className="font-semibold">
-                  {part.text}
-                </span>
-              ) : (
-                part.text
-              ),
-            )}
-          </p>
+          <CommentText body={comment.body} taggable={taggable} />
         </div>
       </div>
       {!readOnly && (

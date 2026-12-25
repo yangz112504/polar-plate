@@ -21,7 +21,7 @@ const profile = (relation: Relation, over: object = {}) => ({
 });
 /** One history entry; `n` makes the meal unique and is its dish. */
 const entry = (n: string, isFavorite = false) => ({
-  mealId: `m-${n}`, serviceDate: "2026-11-12", hall: "Thorne", mealType: "Lunch",
+  ratingId: `r-${n}`, commentCount: 0, mealId: `m-${n}`, serviceDate: "2026-11-12", hall: "Thorne", mealType: "Lunch",
   items: [{ category: "Main Course", items: [`Dish ${n}`] }, { category: "Soup", items: [`Soup ${n}`] }], score: 4.5, ratedAt: "2026-11-12T17:00:00.000Z", isFavorite,
 });
 
@@ -191,7 +191,7 @@ describe("PublicProfile: a friend", () => {
       for (const n of ["fav", "one"]) {
         await userEvent.click(await dots(n));
         const inRow = within(await row(n));
-        expect(inRow.getAllByRole("button")).toHaveLength(2); // the dots and the one item
+        expect(inRow.getAllByRole("button")).toHaveLength(3); // the dots, the one item, and "Comments" (Step 14)
         await userEvent.click(inRow.getByRole("button", { name: "View full menu" }));
         expect(inRow.getByText(`Soup ${n}`)).toBeInTheDocument();
       }

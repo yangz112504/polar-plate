@@ -85,6 +85,41 @@
       "when": 1798162425433,
       "tag": "0011_notifications_seen_at",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798163547608,
+      "tag": "0012_favorites_rating_fk",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798164241475,
+      "tag": "0013_rating_note",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798165188897,
+      "tag": "0014_rating_comments",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798168940427,
+      "tag": "0015_rating_comment_replies",
+      "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798171090921,
+      "tag": "0016_rating_comment_notifications",
+      "breakpoints": true
     }
   ]
 }

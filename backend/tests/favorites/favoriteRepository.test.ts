@@ -98,6 +98,34 @@ describe("favoriteRepository.add", () => {
   });
 });
 
+// From /code-review: a favorite without a rating is shown nowhere, so it can't be removed and its slot is lost.
+describe("a favorite never outlives its rating", () => {
+  it("pinning while the rating is being deleted returns not_rated and uses no slot", async () => {
+    let adding: Promise<string> | undefined;
+    await db.transaction(async (tx) => {
+      await createRatingRepository(tx as unknown as typeof db).deleteRating(aliceId, m1);
+      // Not committed yet, so this request (on another connection) still sees the rating.
+      adding = repo.add(aliceId, m1);
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    });
+    expect(await adding).toBe("not_rated");
+    expect(await rowsFor(aliceId)).toEqual([]);
+  });
+
+  it("the database refuses a favorite for a meal the user has not rated", async () => {
+    await expect(
+      db.execute(sql`INSERT INTO favorites (user_id, meal_id, slot) VALUES (${aliceId}::uuid, ${unrated}::uuid, 1)`),
+    ).rejects.toThrow();
+  });
+
+  it("the database removes the favorite together with its rating", async () => {
+    await repo.add(aliceId, m1);
+    await repo.add(aliceId, m2);
+    await db.execute(sql`DELETE FROM ratings WHERE user_id = ${aliceId}::uuid AND meal_id = ${m1}::uuid`);
+    expect(await rowsFor(aliceId)).toEqual([[m2, 2]]);
+  });
+});
+
 describe("favoriteRepository.remove", () => {
   it("removes the favorite and returns true", async () => {
     await repo.add(aliceId, m1);

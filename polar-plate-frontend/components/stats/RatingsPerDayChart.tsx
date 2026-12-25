@@ -23,7 +23,7 @@ const FALLBACK_WIDTH = 640;
 
 /**
  * Picks round y-axis ticks: the smallest "nice" step (1, 2, 5, 10, 20, 25, 50...) that covers the
- * largest count in at most 4 steps, so the axis reads 0/10/20 instead of 0/7/14/21.
+ * largest count in at most 4 steps. Only whole steps, because ratings are counted: 25 is fine, 2.5 is not. So the axis reads 0/10/20 instead of 0/7/14/21.
  * @param max The largest count in the chart.
  * @returns The tick values, from 0 up to the top of the axis.
  */
@@ -32,7 +32,7 @@ function niceTicks(max: number): number[] {
   const target = Math.max(max, 5);
   let step = 1;
   for (let scale = 1; ; scale *= 10) {
-    const found = [1, 2, 2.5, 5].map((m) => m * scale).find((s) => Math.ceil(target / s) <= 4);
+    const found = [1, 2, 2.5, 5].map((m) => m * scale).find((s) => Number.isInteger(s) && Math.ceil(target / s) <= 4);
     if (found) {
       step = found;
       break;

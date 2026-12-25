@@ -8,8 +8,8 @@ import withAuth from "@/components/withAuth";
 import { authFetch } from "@/lib/authFetch";
 
 /**
- * The Notifications page: friend requests waiting for an answer, then the replies to you and tags of you
- * from the last 7 days. The two load separately, so one failing leaves the other usable.
+ * The Notifications page: friend requests waiting for an answer, then the replies to you, tags of you
+ * and comments on your ratings. The two load separately, so one failing leaves the other usable.
  *
  * Opening the page clears the number on the account button (SystemDesign.md #45), but only once BOTH lists are on
  * screen: a list that failed to load was not seen. Answering a request refreshes the number too.

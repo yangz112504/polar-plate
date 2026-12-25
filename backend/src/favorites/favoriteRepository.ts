@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import { isForeignKeyViolation } from "../comments/commentRepository";
 import type { Db } from "../db/client";
 import { isUniqueViolation } from "../users/userRepository";
 
@@ -20,7 +21,8 @@ export function createFavoriteRepository(db: Db) {
      * Favorites a meal the user has rated, into the lowest free slot. Safe to call twice (the meal
      * keeps its slot). One statement: it looks up the rating, any existing favorite and the free slot,
      * and inserts only when all of that allows it. If two requests grab the same free slot, the
-     * database's unique constraint rejects one; we retry, which re-reads the slots.
+     * database's unique constraint rejects one; we retry, which re-reads the slots. If the rating is being
+     * deleted at the same moment, the foreign key to `ratings` rejects the favorite.
      * @returns "ok" (now a favorite), "not_rated" (nothing stored) or "full" (3 favorites already).
      */
     async add(userId: string, mealId: string): Promise<AddResult> {
@@ -54,6 +56,7 @@ export function createFavoriteRepository(db: Db) {
           if (!row.rated) return "not_rated";
           return row.existing || row.inserted ? "ok" : "full";
         } catch (err) {
+          if (isForeignKeyViolation(err)) return "not_rated"; // the rating was deleted just now
           if (!isUniqueViolation(err)) throw err; // only a lost slot race is retried
         }
       }

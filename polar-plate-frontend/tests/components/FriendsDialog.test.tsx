@@ -219,6 +219,21 @@ describe("Friends pop-up: unfriending", () => {
     expect(await screen.findByRole("button", { name: "1 friend", hidden: true })).toBeInTheDocument();
   });
 
+  // From /code-review: the count was lowered by hand from the number loaded with the page, so it could reach -1.
+  it("shows the right count when someone became a friend after the page had loaded", async () => {
+    const friends: Person[] = [];
+    mockApi({ relation: "self", friends });
+    render(<PublicProfile userId="u-ann" />);
+    const count = await screen.findByRole("button", { name: "0 friends" });
+    friends.push(FAY, SAM); // both accept your request now
+    await userEvent.click(count);
+    const dialog = screen.getByRole("dialog", { name: "Friends" });
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Unfriend fay" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    expect(await screen.findByRole("button", { name: "1 friend", hidden: true })).toBeInTheDocument();
+    expect(names(dialog)).toEqual(["Sam_B"]);
+  });
+
   it("keeps the person and the count when unfriending fails, and shows an error", async () => {
     mockApi({ relation: "self", unfriendFails: true });
     const dialog = await openDialog();

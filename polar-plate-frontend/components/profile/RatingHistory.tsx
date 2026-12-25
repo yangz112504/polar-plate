@@ -1,10 +1,13 @@
 'use client';
 
+import { Lock } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "react-toastify";
 import ConfirmPrompt from "@/components/profile/ConfirmPrompt";
+import NoteForm from "@/components/profile/NoteForm";
 import RatedMeal, { formatDay } from "@/components/profile/RatedMeal";
 import RatingActions from "@/components/profile/RatingActions";
+import RatingComments from "@/components/profile/RatingComments";
 import RatingGroup from "@/components/profile/RatingGroup";
 import { authFetch } from "@/lib/authFetch";
 import { groupByDay } from "@/lib/groupByDay";
@@ -33,43 +36,87 @@ interface HistoryRowProps {
   onAskDelete: () => void;
   onConfirmDelete: () => void;
   onCancelDelete: () => void;
+  /** Called with the note the server stored (null = removed). */
+  onNoteSaved: (note: string | null) => void;
+  /** Called with an update function when the number of comments changed. */
+  onCommentCount: (update: (count: number) => number) => void;
 }
 
 /**
- * One rated meal (`RatedMeal`) with the owner's 3-dot menu: pin to favorites, view full menu, delete rating.
+ * Says what else is deleted together with a rating, for the delete question.
+ * @param entry The rating.
+ * @returns e.g. " Your note and 2 comments will be deleted too.", or "" when there is nothing.
+ */
+function alsoDeleted({ note, commentCount }: HistoryEntry): string {
+  const parts = [note && "Your note", commentCount > 0 && `${commentCount} ${commentCount === 1 ? "comment" : "comments"}`].filter(Boolean);
+  return parts.length > 0 ? ` ${parts.join(" and ")} will be deleted too.` : "";
+}
+
+/**
+ * One rated meal (`RatedMeal`) with the owner's 3-dot menu: pin to favorites, view full menu,
+ * add or edit the private note, delete rating; and its comments at the bottom. The note is drawn here and not in `RatedMeal`, because profiles
+ * use that one too.
  */
 function HistoryRow(props: HistoryRowProps) {
   const { entry, showDate, expanded, confirming, busy } = props;
   const name = `${entry.hall} ${entry.mealType}`;
+  const [editingNote, setEditingNote] = useState(false);
 
   const actions = (
     <RatingActions
       entry={entry}
       expanded={expanded}
-      disabled={busy}
+      // Off while writing a note: pinning moves the card to another section, which would lose the text.
+      disabled={busy || editingNote}
       onToggleExpanded={props.onToggleExpanded}
       onToggleFavorite={props.onToggleFavorite}
+      onEditNote={() => {
+        props.onCancelDelete(); // one open question per card
+        setEditingNote(true);
+      }}
       onAskDelete={props.onAskDelete}
     />
   );
 
   return (
     <RatedMeal entry={entry} showDate={showDate} expanded={expanded} actions={actions}>
+      {editingNote ? (
+        <NoteForm
+          mealId={entry.mealId}
+          currentNote={entry.note ?? null}
+          onSaved={(note) => {
+            setEditingNote(false);
+            props.onNoteSaved(note);
+          }}
+          onCancel={() => setEditingNote(false)}
+        />
+      ) : (
+        entry.note && (
+          <div className="mt-4 rounded-md border border-line bg-panel p-3">
+            <p className="flex items-center gap-1.5 text-xs text-ink-soft">
+              <Lock aria-hidden="true" className="h-3.5 w-3.5" />
+              Only you can see this
+            </p>
+            <p className="mt-1 whitespace-pre-wrap break-words text-[15px] text-ink">{entry.note}</p>
+          </div>
+        )
+      )}
       {confirming && (
         <div className="mt-4">
           <ConfirmPrompt label="Confirm delete rating" busy={busy} onConfirm={props.onConfirmDelete} onCancel={props.onCancelDelete}>
-            Delete your rating for {name}? Its average will change.
+            Delete your rating for {name}? Its average will change.{alsoDeleted(entry)}
           </ConfirmPrompt>
         </div>
       )}
+      <RatingComments entry={entry} count={entry.commentCount} onCount={props.onCommentCount} />
     </RatedMeal>
   );
 }
 
 /**
  * The user's rating history: sortable, 20 per page. Favorites (max 3) come first from the server, so they
- * appear only on page 1, under their own heading. Sorted by date, the rest is grouped by day. Each row has a 3-dot menu: pin/unpin a favorite, view the full menu, delete the
- * rating. After any change the page is simply re-fetched, so what is shown always matches the server.
+ * appear only on page 1, under their own heading. Sorted by date, the rest is grouped by day. Each row has a 3-dot menu: pin/unpin a favorite, view the full menu, write a
+ * private note, delete the rating. After any change the page is simply re-fetched, so what is shown always matches the server.
  * Side effects: GET /api/users/me/history on mount and whenever sort, page or a change requires it;
  * PUT/DELETE /api/favorites/:mealId and DELETE /api/ratings/:mealId; error toasts with the server's message.
  * @param onRatingDeleted Called after a rating was deleted on the server (not on failure, not for
@@ -170,6 +217,25 @@ function RatingHistory({ onRatingDeleted }: { onRatingDeleted?: () => void } = {
       return next;
     });
 
+  /**
+   * Changes one rating on the screen, without asking the server.
+   * @param mealId The rated meal.
+   * @param change Returns the fields to replace.
+   */
+  const patchEntry = (mealId: string, change: (entry: HistoryEntry) => Partial<HistoryEntry>) =>
+    setData((d) => d && { ...d, entries: d.entries.map((e) => (e.mealId === mealId ? { ...e, ...change(e) } : e)) });
+
+  /**
+   * Shows a just-saved note at once, then re-fetches like every other change. The re-fetch also replaces a load
+   * that was already under way and could still bring the old note.
+   * @param mealId The rated meal.
+   * @param note What the server stored (null = removed).
+   */
+  const noteSaved = (mealId: string, note: string | null) => {
+    patchEntry(mealId, () => ({ note }));
+    setReloadKey((k) => k + 1);
+  };
+
   if (loadFailed && data === null) {
     return (
       <p role="alert" className="rounded-md border border-red-200 bg-red-100 p-2 text-sm text-red-700">
@@ -205,11 +271,13 @@ function RatingHistory({ onRatingDeleted }: { onRatingDeleted?: () => void } = {
       busy={busyIds.has(entry.mealId)}
       onToggleFavorite={() => send(entry.mealId, `/api/favorites/${entry.mealId}`, entry.isFavorite ? "DELETE" : "PUT")}
       onToggleExpanded={() => toggleExpanded(entry.mealId)}
+      onNoteSaved={(note) => noteSaved(entry.mealId, note)}
+      onCommentCount={(update) => patchEntry(entry.mealId, (e) => ({ commentCount: update(e.commentCount) }))}
       onAskDelete={() => setConfirmFor(entry.mealId)}
       onConfirmDelete={async () => {
         if (await send(entry.mealId, `/api/ratings/${entry.mealId}`, "DELETE")) onRatingDeleted?.();
       }}
-      onCancelDelete={() => setConfirmFor(null)}
+      onCancelDelete={() => setConfirmFor((open) => (open === entry.mealId ? null : open))}
     />
   );
 

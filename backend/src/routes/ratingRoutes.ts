@@ -4,11 +4,13 @@ import { dayKey } from "../lib/dayKey";
 import { mealKeySchema } from "../meals/mealKeys";
 import type { MealRepository } from "../meals/mealRepository";
 import { getSchedule } from "../menus/schedule";
+import { noteRule } from "../ratings/noteRule";
 import { InvalidScoreError, type RatingRepository } from "../ratings/ratingRepository";
 import { callerId, type AuthedRequest } from "./authMiddleware";
 
 // Hall + meal allow-lists are shared with the comment routes (meals/mealKeys.ts).
 const mealIdParam = z.object({ mealId: z.uuid() });
+const noteBody = z.object({ note: noteRule });
 const rateBody = mealKeySchema.extend({ rating: z.number() });
 
 /** What a client sees for a bad score; says what is allowed instead of a generic "invalid input". */
@@ -77,6 +79,27 @@ export function createRatingRoutes(deps: {
       }
       throw err;
     }
+  });
+
+  // Save the private note on the caller's own rating, for any day's meal; an empty one removes it.
+  router.put("/api/ratings/:mealId/note", async (req, res) => {
+    const params = mealIdParam.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ message: "Invalid meal id" });
+      return;
+    }
+    const body = noteBody.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ message: body.error.issues[0].message });
+      return;
+    }
+    const { mealId } = params.data;
+    const { note } = body.data;
+    if (!(await deps.ratings.setNote(callerId(req), mealId, note))) {
+      res.status(404).json({ message: "You have not rated this meal" });
+      return;
+    }
+    res.json({ mealId, note });
   });
 
   // Delete the caller's own rating for any meal (used by the history menu). Also removes their favorite.

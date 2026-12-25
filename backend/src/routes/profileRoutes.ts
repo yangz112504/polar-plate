@@ -1,5 +1,6 @@
 import { Router, type RequestHandler } from "express";
-import type { FriendRepository, Relation } from "../friends/friendRepository";
+import { FRIENDS_ONLY, maySeeAll, relationOf } from "../friends/access";
+import type { FriendRepository } from "../friends/friendRepository";
 import { dayKey } from "../lib/dayKey";
 import type { RatingRepository } from "../ratings/ratingRepository";
 import { computeStreak } from "../streaks/computeStreak";
@@ -7,12 +8,6 @@ import type { UserRepository } from "../users/userRepository";
 import { callerId } from "./authMiddleware";
 import { historyQuery, INVALID_HISTORY_QUERY } from "./historyRoutes";
 import { INVALID_USER_ID, userIdParam } from "./userIdParam";
-
-/**
- * The refusal for anyone who is not a friend. Sent with 404, not 403, because the frontend treats every 403
- * as a bad login and logs the user out. An unknown user gets the same answer.
- */
-const FRIENDS_ONLY = { message: "Only friends can see this" };
 
 /**
  * Builds the routes behind the profile page `/people/:userId` (Step 11, SystemDesign.md #42). Any logged-in
@@ -33,12 +28,6 @@ export function createProfileRoutes(deps: {
 }): Router {
   const router = Router();
 
-  /** How the viewer stands to the profile's owner. */
-  const relationOf = async (viewer: string, owner: string): Promise<Relation | "self"> =>
-    viewer === owner ? "self" : deps.friends.relationTo(viewer, owner);
-  /** The one rule for private data: your own, or a friend's. */
-  const maySeeAll = (relation: Relation | "self") => relation === "self" || relation === "friends";
-
   // The public card, plus the streak for friends.
   router.get("/api/users/:userId/profile", deps.requireAuth, async (req, res) => {
     const params = userIdParam.safeParse(req.params);
@@ -52,7 +41,7 @@ export function createProfileRoutes(deps: {
       deps.users.findSessionUserById(userId),
       deps.friends.friendCount(userId),
       deps.ratings.countUserRatings(userId),
-      relationOf(callerId(req), userId),
+      relationOf(deps.friends, callerId(req), userId),
     ]);
     if (!user) {
       res.status(404).json({ message: "User not found" });
@@ -76,7 +65,7 @@ export function createProfileRoutes(deps: {
       return;
     }
     const { userId } = params.data;
-    if (!maySeeAll(await relationOf(callerId(req), userId))) {
+    if (!maySeeAll(await relationOf(deps.friends, callerId(req), userId))) {
       res.status(404).json(FRIENDS_ONLY);
       return;
     }
@@ -91,7 +80,7 @@ export function createProfileRoutes(deps: {
       return;
     }
     const { userId } = params.data;
-    if (!maySeeAll(await relationOf(callerId(req), userId))) {
+    if (!maySeeAll(await relationOf(deps.friends, callerId(req), userId))) {
       res.status(404).json(FRIENDS_ONLY);
       return;
     }

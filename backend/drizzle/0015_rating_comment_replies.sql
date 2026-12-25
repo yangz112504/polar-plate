@@ -1,0 +1,3 @@
+ALTER TABLE "rating_comments" ADD COLUMN "parent_id" uuid;--> statement-breakpoint
+ALTER TABLE "rating_comments" ADD CONSTRAINT "rating_comments_parent_id_rating_comments_id_fk" FOREIGN KEY ("parent_id") REFERENCES "public"."rating_comments"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "rating_comments_parent_created_idx" ON "rating_comments" USING btree ("parent_id","created_at");

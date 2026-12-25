@@ -6,7 +6,8 @@ import { createTestDb } from "../helpers/testDb";
 import { insertMeal } from "../helpers/insertMeal";
 import { resetDb } from "../helpers/resetDb";
 
-// Step 10, slice 2: a comment that replies to you or tags you puts a message in your inbox for 7 days.
+// Step 10, slice 2: a comment that replies to you or tags you puts a message in your inbox.
+// Since Step 14, slice 5 messages no longer expire (SystemDesign.md #48).
 const { db, close } = createTestDb();
 
 // Fixed clock: Thursday 2026-11-12, 10:00 ET. `created_at` still comes from the real clock (later than this),
@@ -45,6 +46,21 @@ const count = async (table: "comments" | "notifications") => (await db.execute(s
 /** Makes every message `ms` old, measured from the app's fixed clock. */
 const ageAll = (ms: number) => db.execute(sql`UPDATE notifications SET created_at = ${new Date(NOW.getTime() - ms).toISOString()}::timestamptz`);
 
+/**
+ * Gives bob `n` messages, "m1" (newest) to "m<n>", one second apart. Straight to the DB, to get past the rate limit.
+ */
+async function seedForBob(n: number): Promise<void> {
+  const id = await comment(alice, "seed");
+  await db.execute(sql`
+    WITH c AS (
+      INSERT INTO comments (user_id, meal_id, body, created_at)
+      SELECT user_id, meal_id, 'm' || n, now() - (n || ' seconds')::interval
+      FROM comments, generate_series(1, ${n}::int) AS n WHERE id = ${id}::uuid RETURNING id, created_at
+    )
+    INSERT INTO notifications (recipient_id, comment_id, kind, created_at)
+    SELECT u.id, c.id, 'mention', c.created_at FROM c, users u WHERE u.username = 'bob'`);
+}
+
 beforeEach(async () => {
   await resetDb(db);
   [alice, bob, cat] = [await register("alice"), await register("bob"), await register("cat")];
@@ -77,6 +93,7 @@ describe("who gets a message", () => {
         body: "Agreed",
         from: { id: expect.any(String), username: "bob" },
         meal: { date: "2026-11-12", hall: "Thorne", meal: "Lunch" },
+        ratingOwner: null, // Step 14, slice 5: only set for a comment on a rating
       },
     ]);
     expect(await inbox(bob)).toEqual([]);
@@ -156,42 +173,82 @@ describe("GET /api/messages", () => {
     expect((await inbox(bob))[0].from.username).toBe("alice2");
   });
 
-  it("shows a message until it is 7 days old, then hides it from the list and the unread count", async () => {
-    await comment(alice, "@bob hi");
-    await ageAll(7 * DAY_MS - 60_000);
-    expect(await inbox(bob)).toHaveLength(1);
-    expect(await unread(bob)).toBe(1);
-    await ageAll(7 * DAY_MS + 60_000);
-    expect(await inbox(bob)).toEqual([]);
-    expect(await unread(bob)).toBe(0);
+  it("a message never expires: a year later it is still listed and counted, and can be opened and marked", async () => {
+    await comment(alice, "@bob old");
+    await ageAll(365 * DAY_MS);
+    await comment(alice, "@bob new"); // posting must not clean up old ones either
+    const messages = await inbox(bob);
+    expect(messages.map((m) => m.body)).toEqual(["@bob new", "@bob old"]);
+    expect(await unread(bob)).toBe(2);
+    expect((await get(bob, `/api/messages/${messages[1].id}/thread`)).status).toBe(200);
+    expect((await markRead(bob, messages[1].id)).status).toBe(200);
   });
 
-  it("returns at most the 50 newest", async () => {
-    const id = await comment(alice, "seed");
-    // Straight to the DB to get past the rate limit: 51 comments, each with a message for bob; m1 is the newest.
-    await db.execute(sql`
-      WITH c AS (
-        INSERT INTO comments (user_id, meal_id, body, created_at)
-        SELECT user_id, meal_id, 'm' || n, now() - (n || ' seconds')::interval
-        FROM comments, generate_series(1, 51) AS n WHERE id = ${id}::uuid RETURNING id, created_at
-      )
-      INSERT INTO notifications (recipient_id, comment_id, kind, created_at)
-      SELECT u.id, c.id, 'mention', c.created_at FROM c, users u WHERE u.username = 'bob'`);
+  it("returns at most the 20 newest", async () => {
+    await seedForBob(21);
     const messages = await inbox(bob);
-    expect(messages).toHaveLength(50);
+    expect(messages).toHaveLength(20);
     expect(messages[0].body).toBe("m1");
-    expect(messages[49].body).toBe("m50");
+    expect(messages[19].body).toBe("m20");
   });
 });
 
-describe("expired messages are deleted for real (lazy cleanup)", () => {
-  it("a post that creates a message also deletes everyone's expired ones, but not the comments", async () => {
-    await comment(alice, "@bob old");
-    await ageAll(7 * DAY_MS + 60_000);
-    await comment(alice, "@cat new");
-    await vi.waitFor(async () => expect(await count("notifications")).toBe(1));
-    expect(await inbox(cat)).toHaveLength(1);
-    expect(await count("comments")).toBe(2);
+// Nothing expires, so a long inbox is read in pages of 20. `nextCursor` marks where the next page starts
+// (*keyset pagination*). It is opaque: clients only send it back as `before`.
+describe("GET /api/messages?before= (older messages)", () => {
+  type Page = { messages: Message[]; nextCursor: string | null };
+  /** Loads one page: the newest messages, or those older than `before`. */
+  const page = async (token: string, before?: string | null): Promise<Page> =>
+    (await get(token, `/api/messages${before ? `?before=${encodeURIComponent(before)}` : ""}`)).body;
+  const bodies = (p: Page) => p.messages.map((m) => m.body);
+
+  it("the cursor gives the messages after the first 20; the last page has none", async () => {
+    await seedForBob(22);
+    const first = await page(bob);
+    expect(first.nextCursor).toEqual(expect.any(String));
+    const second = await page(bob, first.nextCursor);
+    expect(bodies(second)).toEqual(["m21", "m22"]);
+    expect(second.nextCursor).toBeNull();
+  });
+
+  it("exactly 20 messages, or none, is a single page", async () => {
+    expect((await page(bob)).nextCursor).toBeNull();
+    await seedForBob(20);
+    expect((await page(bob)).nextCursor).toBeNull();
+  });
+
+  it("messages from the same moment are neither skipped nor repeated", async () => {
+    await seedForBob(30);
+    await ageAll(0); // all 30 now have exactly the same time
+    const first = await page(bob);
+    const second = await page(bob, first.nextCursor);
+    expect(new Set([...bodies(first), ...bodies(second)]).size).toBe(30);
+    expect(second.messages).toHaveLength(10);
+  });
+
+  it("a new message, or deleting the last one shown, doesn't shift the next page", async () => {
+    await seedForBob(22);
+    const { nextCursor } = await page(bob);
+    await comment(alice, "@bob brand new");
+    await db.execute(sql`DELETE FROM comments WHERE body = 'm20'`);
+    expect(bodies(await page(bob, nextCursor))).toEqual(["m21", "m22"]);
+  });
+
+  it("someone else's cursor still shows only your own messages", async () => {
+    await comment(alice, "@cat yours");
+    await seedForBob(22);
+    await ageAll(0);
+    const { nextCursor } = await page(bob);
+    expect((await page(cat, nextCursor)).messages.every((m) => m.body === "@cat yours")).toBe(true);
+  });
+
+  it("rejects a cursor it didn't make with 400", async () => {
+    await seedForBob(21);
+    const { nextCursor } = await page(bob);
+    expect(nextCursor).toEqual(expect.any(String));
+    for (const query of ["before=", "before=abc", "before=a&before=b", `before=${encodeURIComponent(`${nextCursor}x`)}`]) {
+      expect((await get(bob, `/api/messages?${query}`)).status).toBe(400);
+    }
   });
 });
 
@@ -207,7 +264,7 @@ describe("PUT /api/messages/:id/read and the unread count", () => {
     expect((await inbox(bob)).map((m) => m.read)).toEqual([true, false]);
   });
 
-  it("someone else's, an expired and a missing message all get the same 404, and stay unread", async () => {
+  it("someone else's and a missing message get the same 404, and stay unread", async () => {
     await comment(alice, "@bob hi");
     const { id } = (await inbox(bob))[0];
     const missing = await markRead(cat, MISSING_ID);
@@ -215,8 +272,6 @@ describe("PUT /api/messages/:id/read and the unread count", () => {
     const notMine = await markRead(cat, id);
     expect([notMine.status, notMine.body]).toEqual([404, missing.body]);
     expect(await unread(bob)).toBe(1);
-    await ageAll(7 * DAY_MS + 60_000);
-    expect((await markRead(bob, id)).status).toBe(404);
   });
 
   it("rejects an id that is not a UUID with 400", async () => {
@@ -262,15 +317,13 @@ describe("GET /api/messages/:id/thread", () => {
     expect(await unread(bob)).toBe(1);
   });
 
-  it("someone else's, an expired and a missing message all get the same 404", async () => {
+  it("someone else's and a missing message get the same 404", async () => {
     await comment(alice, "@bob hi");
     const { id } = (await inbox(bob))[0];
     const missing = await get(cat, `/api/messages/${MISSING_ID}/thread`);
     const notMine = await get(cat, `/api/messages/${id}/thread`);
     expect(missing.status).toBe(404);
     expect([notMine.status, notMine.body]).toEqual([404, missing.body]);
-    await ageAll(7 * DAY_MS + 60_000);
-    expect((await get(bob, `/api/messages/${id}/thread`)).status).toBe(404);
   });
 
   it("rejects an id that is not a UUID with 400", async () => {
@@ -292,18 +345,15 @@ describe("limits don't hide what a message is about", () => {
     expect(body.comment.replies[0].id).toBe(about);
   });
 
-  it("the unread count covers only messages the list shows, so opening them all clears the badge", async () => {
-    const id = await comment(alice, "seed");
-    await db.execute(sql`
-      WITH c AS (
-        INSERT INTO comments (user_id, meal_id, body, created_at)
-        SELECT user_id, meal_id, 'm' || n, now() - (n || ' seconds')::interval
-        FROM comments, generate_series(1, 51) AS n WHERE id = ${id}::uuid RETURNING id, created_at
-      )
-      INSERT INTO notifications (recipient_id, comment_id, kind, created_at)
-      SELECT u.id, c.id, 'mention', c.created_at FROM c, users u WHERE u.username = 'bob'`);
+  it("the unread count covers only the 50 newest messages, so opening those clears the badge", async () => {
+    await seedForBob(51);
     expect(await unread(bob)).toBe(50);
-    for (const message of await inbox(bob)) await markRead(bob, message.id);
+    let path = "/api/messages";
+    for (let page = 1; page <= 3; page++) { // 3 pages of 20 hold all 51
+      const { messages, nextCursor } = (await get(bob, path)).body;
+      for (const message of messages) await markRead(bob, message.id);
+      path = `/api/messages?before=${encodeURIComponent(nextCursor)}`;
+    }
     expect(await unread(bob)).toBe(0);
   });
 });

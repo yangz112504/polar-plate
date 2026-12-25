@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { parseHistory } from "@/lib/parseHistory";
 
 const entry = {
+  ratingId: "3f2b8c1e-0000-4000-8000-0000000000aa",
+  commentCount: 2,
   mealId: "3f2b8c1e-0000-4000-8000-000000000001",
   serviceDate: "2026-11-12",
   hall: "Thorne",
@@ -19,6 +21,12 @@ describe("parseHistory", () => {
 
   it("accepts a meal with no stored menu (items null)", () => {
     expect(parseHistory({ entries: [{ ...entry, items: null }], total: 1 }).entries).toHaveLength(1);
+  });
+
+  // Step 14: your own history sends a note (or null); the profile route leaves the field out.
+  it("keeps the private note, and accepts entries with no note or without the field", () => {
+    const entries = [{ ...entry, note: "Get the soup." }, { ...entry, note: null }, entry];
+    expect(parseHistory({ entries, total: 3 }).entries).toEqual(entries);
   });
 
   it("drops a malformed entry but keeps the good ones", () => {

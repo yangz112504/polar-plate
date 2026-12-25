@@ -64,6 +64,9 @@ describe("GET /api/users/me/history", () => {
       score: 4.5,
       ratedAt: expect.any(String),
       isFavorite: false,
+      note: null, // Step 14: only this route sends it
+      ratingId: expect.any(String), // Step 14, slice 2: to open the rating's comments
+      commentCount: 0,
     });
   });
 

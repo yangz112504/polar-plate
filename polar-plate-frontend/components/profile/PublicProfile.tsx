@@ -7,6 +7,7 @@ import Avatar from "@/components/profile/Avatar";
 import FriendsDialog from "@/components/profile/FriendsDialog";
 import RatedMeal, { formatDay } from "@/components/profile/RatedMeal";
 import RatingActions from "@/components/profile/RatingActions";
+import RatingComments from "@/components/profile/RatingComments";
 import RatingGroup from "@/components/profile/RatingGroup";
 import { authFetch } from "@/lib/authFetch";
 import { groupByDay } from "@/lib/groupByDay";
@@ -25,9 +26,12 @@ type ProfileData = {
 
 /**
  * One rating on a profile. Its three dots only show or hide the full menu; pin and delete are on your History page.
+ * Friends can comment on it.
  * @param inDay True under a day heading, which already says the date.
+ * @param ownerName Whose profile it is; missing on your own.
  */
-function ProfileMeal({ entry, inDay = false }: { entry: HistoryEntry; inDay?: boolean }) {
+function ProfileMeal({ entry, inDay = false, ownerName }: { entry: HistoryEntry; inDay?: boolean; ownerName?: string }) {
+  const [commentCount, setCommentCount] = useState(entry.commentCount);
   const [expanded, setExpanded] = useState(false);
   return (
     <RatedMeal
@@ -36,15 +40,18 @@ function ProfileMeal({ entry, inDay = false }: { entry: HistoryEntry; inDay?: bo
       headingLevel={inDay ? 4 : 3}
       expanded={expanded}
       actions={<RatingActions entry={entry} expanded={expanded} onToggleExpanded={() => setExpanded((e) => !e)} />}
-    />
+    >
+      <RatingComments entry={entry} count={commentCount} onCount={setCommentCount} ownerName={ownerName} />
+    </RatedMeal>
   );
 }
 
 /**
  * What only friends (and you) see below the header: favorites, then the history. The server lists favorites
  * first, so they arrive with the first ratings and need no request of their own.
+ * @param ownerName Whose profile it is; missing on your own.
  */
-function PrivatePart({ userId }: { userId: string }) {
+function PrivatePart({ userId, ownerName }: { userId: string; ownerName?: string }) {
   const { entries, total, status, hasMore, loadMore } = useUserHistory(userId);
   const favorites = entries.filter((e) => e.isFavorite);
   const others = entries.filter((e) => !e.isFavorite);
@@ -54,7 +61,7 @@ function PrivatePart({ userId }: { userId: string }) {
       {favorites.length > 0 && (
         <RatingGroup title="Favorites" level={2}>
           {favorites.map((e) => (
-            <ProfileMeal key={e.mealId} entry={e} />
+            <ProfileMeal key={e.mealId} entry={e} ownerName={ownerName} />
           ))}
         </RatingGroup>
       )}
@@ -67,7 +74,7 @@ function PrivatePart({ userId }: { userId: string }) {
           {groupByDay(others).map(({ day, entries: meals }) => (
             <RatingGroup key={day} title={formatDay(day, "long")} level={3}>
               {meals.map((e) => (
-                <ProfileMeal key={e.mealId} entry={e} inDay />
+                <ProfileMeal key={e.mealId} entry={e} inDay ownerName={ownerName} />
               ))}
             </RatingGroup>
           ))}
@@ -240,8 +247,11 @@ function Profile({ userId, onChanged }: PublicProfileProps) {
     setReloadKey((k) => k + 1);
     onChanged?.();
   };
-  /** Lowers the count after an unfriend in the pop-up. No reload: the server just confirmed exactly this change. */
-  const countUnfriended = () => setData((current) => current && { ...current, friendCount: current.friendCount - 1 });
+  /**
+   * Reloads the counts after an unfriend in the pop-up. Not "minus one": the pop-up loads a fresh list, so the count
+   * from when the page loaded can already be outdated.
+   */
+  const reloadCounts = () => setReloadKey((k) => k + 1);
   const maySeeAll = relation === "self" || relation === "friends";
 
   return (
@@ -249,7 +259,7 @@ function Profile({ userId, onChanged }: PublicProfileProps) {
       <div className="space-y-6">
         <ProfileHeader data={data} onRelationChanged={changeRelation} onOpenFriends={maySeeAll ? () => setFriendsOpen(true) : undefined} />
         {maySeeAll ? (
-          <PrivatePart userId={userId} />
+          <PrivatePart userId={userId} ownerName={relation === "self" ? undefined : user.username} />
         ) : (
           <div className="rounded-xl border border-line bg-cream-light px-4 py-6 text-center">
             <p className="font-heading text-xl font-semibold">Only friends can see more</p>
@@ -260,7 +270,7 @@ function Profile({ userId, onChanged }: PublicProfileProps) {
         )}
       </div>
       {friendsOpen && maySeeAll && (
-        <FriendsDialog userId={userId} isOwn={relation === "self"} onClose={() => setFriendsOpen(false)} onUnfriended={countUnfriended} />
+        <FriendsDialog userId={userId} isOwn={relation === "self"} onClose={() => setFriendsOpen(false)} onUnfriended={reloadCounts} />
       )}
     </>
   );

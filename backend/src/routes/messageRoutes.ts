@@ -3,34 +3,57 @@ import { z } from "zod";
 import { threadJson } from "../comments/commentJson";
 import type { CommentRepository } from "../comments/commentRepository";
 import { dayKey } from "../lib/dayKey";
-import type { NotificationRepository } from "../notifications/notificationRepository";
+import type { MessageCursor, NotificationRepository } from "../notifications/notificationRepository";
+import type { RatingRepository } from "../ratings/ratingRepository";
 import { callerId } from "./authMiddleware";
 
 const messageIdParam = z.object({ messageId: z.uuid() });
-/** Same answer for missing, expired and someone else's, so nobody can probe for other people's messages. */
+/** Same answer for missing, hidden (unfriended) and someone else's, so nobody can probe for other people's messages. */
 const NOT_FOUND = { message: "Message not found" };
 const INVALID_ID = { message: "Invalid message id" };
 
+const cursorParts = z.tuple([z.iso.datetime(), z.uuid()]);
+// `before` is a `nextCursor` from an earlier answer, "<time>_<message id>". Checked strictly, because it goes into a query.
+const listQuery = z.object({
+  before: z
+    .string()
+    .transform((text) => text.split("_"))
+    .pipe(cursorParts)
+    .transform(([time, id]): MessageCursor => ({ time, id }))
+    .optional(),
+});
+/** Writes a cursor as the text that `listQuery` reads. */
+const cursorText = (cursor: MessageCursor) => `${cursor.time}_${cursor.id}`;
+
 /**
  * Builds the inbox routes (Step 10): list, unread count, open a message's thread, mark as read. Every route
- * requires a login and only ever sees the caller's own messages from the last 7 days.
+ * requires a login and only ever sees the caller's own messages.
  * @param deps.notifications Message repository.
  * @param deps.comments Comment repository (to load a message's thread).
+ * @param deps.ratings Rating repository (to load the rating a message is about).
  * @param deps.requireAuth Middleware that rejects requests without a valid token.
  * @param deps.now Clock (injected so tests can fix the time).
  */
 export function createMessageRoutes(deps: {
   notifications: NotificationRepository;
   comments: CommentRepository;
+  ratings: RatingRepository;
   requireAuth: RequestHandler;
   now: () => Date;
 }): Router {
   const router = Router();
   router.use("/api/messages", deps.requireAuth);
 
-  // The caller's messages, newest first. `asOf` goes back to PUT /api/notifications/seen.
+  // One page of the caller's messages, newest first. `asOf` goes back to PUT /api/notifications/seen; `nextCursor`
+  // goes back as ?before= to get the older ones (null on the last page).
   router.get("/api/messages", async (req, res) => {
-    const listed = await deps.notifications.listFor(callerId(req), deps.now());
+    const query = listQuery.safeParse(req.query);
+    if (!query.success) {
+      res.status(400).json({ message: "Invalid before" });
+      return;
+    }
+    const me = callerId(req);
+    const listed = await deps.notifications.listFor(me, query.data.before ?? null);
     const messages = listed.messages.map((m) => ({
       id: m.id,
       kind: m.kind,
@@ -39,17 +62,19 @@ export function createMessageRoutes(deps: {
       body: m.body,
       from: { id: m.fromId, username: m.fromUsername },
       meal: { date: m.serviceDate, hall: m.hall, meal: m.mealType },
+      ratingOwner: m.ratingOwner && { ...m.ratingOwner, isMe: m.ratingOwner.id === me },
     }));
-    res.json({ messages, asOf: listed.asOf });
+    res.json({ messages, asOf: listed.asOf, nextCursor: listed.next && cursorText(listed.next) });
   });
 
   // For the unread badge.
   router.get("/api/messages/unread-count", async (req, res) => {
-    res.json({ count: await deps.notifications.unreadCount(callerId(req), deps.now()) });
+    res.json({ count: await deps.notifications.unreadCount(callerId(req)) });
   });
 
-  // The whole thread a message is about. This is also the only way to read a past day's thread. A GET
-  // changes nothing, so marking as read is a separate request.
+  // What a message is about. For a campus comment the whole thread; this is also the only way to read a past day's
+  // thread. For a comment on a rating just that rating, without its private note: the comments themselves come from
+  // GET /api/rating-comments. A GET changes nothing, so marking as read is a separate request.
   router.get("/api/messages/:messageId/thread", async (req, res) => {
     const params = messageIdParam.safeParse(req.params);
     if (!params.success) {
@@ -57,7 +82,17 @@ export function createMessageRoutes(deps: {
       return;
     }
     const me = callerId(req);
-    const target = await deps.notifications.findTarget(me, params.data.messageId, deps.now());
+    const target = await deps.notifications.findTarget(me, params.data.messageId);
+    if (target?.type === "rating") {
+      // `findTarget` has checked that the caller may see this rating.
+      const rated = await deps.ratings.findEntry(target.ratingId);
+      if (!rated) {
+        res.status(404).json(NOT_FOUND); // deleted between the two queries
+        return;
+      }
+      res.json({ highlightId: target.commentId, rating: { owner: { ...rated.owner, isMe: rated.owner.id === me }, entry: rated.entry } });
+      return;
+    }
     // The thread can only be missing if it was deleted between the two queries.
     const thread = target && (await deps.comments.findThread(target.topId, me, target.commentId));
     if (!target || !thread) {
@@ -80,7 +115,7 @@ export function createMessageRoutes(deps: {
       res.status(400).json(INVALID_ID);
       return;
     }
-    const found = await deps.notifications.markRead(callerId(req), params.data.messageId, deps.now());
+    const found = await deps.notifications.markRead(callerId(req), params.data.messageId);
     if (!found) {
       res.status(404).json(NOT_FOUND);
       return;
