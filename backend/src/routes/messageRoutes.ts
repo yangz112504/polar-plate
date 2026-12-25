@@ -22,11 +22,14 @@ const listQuery = z.object({
     .transform(([time, id]): MessageCursor => ({ time, id }))
     .optional(),
 });
+// Required, so a request that forgets the time is refused instead of deleting everything.
+const clearQuery = z.object({ upTo: z.iso.datetime() });
 /** Writes a cursor as the text that `listQuery` reads. */
 const cursorText = (cursor: MessageCursor) => `${cursor.time}_${cursor.id}`;
 
 /**
- * Builds the inbox routes (Step 10): list, unread count, open a message's thread, mark as read. Every route
+ * Builds the inbox routes (Step 10): list, unread count, open a message's thread, mark as read, and
+ * delete one or all (Step 18). Every route
  * requires a login and only ever sees the caller's own messages.
  * @param deps.notifications Message repository.
  * @param deps.comments Comment repository (to load a message's thread).
@@ -121,6 +124,31 @@ export function createMessageRoutes(deps: {
       return;
     }
     res.json({ id: params.data.messageId, read: true });
+  });
+
+  // Delete all of the caller's messages up to `upTo`: the `asOf` of the list they saw, so newer ones are kept.
+  router.delete("/api/messages", async (req, res) => {
+    const query = clearQuery.safeParse(req.query);
+    if (!query.success) {
+      res.status(400).json({ message: "upTo must be an ISO 8601 time" });
+      return;
+    }
+    await deps.notifications.deleteAll(callerId(req), query.data.upTo);
+    res.status(204).end();
+  });
+
+  // Delete one message. The comment it is about stays.
+  router.delete("/api/messages/:messageId", async (req, res) => {
+    const params = messageIdParam.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json(INVALID_ID);
+      return;
+    }
+    if (!(await deps.notifications.deleteOne(callerId(req), params.data.messageId))) {
+      res.status(404).json(NOT_FOUND);
+      return;
+    }
+    res.status(204).end();
   });
 
   return router;

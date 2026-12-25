@@ -56,7 +56,7 @@ export type MessageTarget =
 /**
  * Builds the SQL condition "this message (`n`) is the user's, and they may still read what it is about". Everyone
  * may read campus comments; comments on a rating need the friendship, checked on every request, so an unfriend
- * hides the messages at once (SystemDesign.md #46). Every query below must use it.
+ * hides the messages at once (SystemDesign.md #46). Every query below must use it, except `deleteAll`.
  * @param userId The recipient.
  */
 function visibleTo(userId: string): SQL {
@@ -190,6 +190,27 @@ export function createNotificationRepository(db: Db) {
         WHERE n.id = ${messageId}::uuid AND ${visibleTo(userId)}
         RETURNING n.id`);
       return rows.length > 0;
+    },
+
+    /**
+     * Deletes one of the user's messages for good. The comment it is about stays.
+     * @returns False if the message is missing, someone else's or no longer visible.
+     */
+    async deleteOne(userId: string, messageId: string): Promise<boolean> {
+      const rows = await db.execute(sql`
+        DELETE FROM notifications n WHERE n.id = ${messageId}::uuid AND ${visibleTo(userId)} RETURNING n.id`);
+      return rows.length > 0;
+    },
+
+    /**
+     * Deletes all of a user's messages up to a time, for good. This includes the ones hidden by an unfriend, which
+     * is why it doesn't use `visibleTo`: they would otherwise reappear when the two become friends again.
+     * @param userId The recipient.
+     * @param upTo ISO 8601 time, normally an `asOf`, so messages that arrived after the list was loaded are kept.
+     */
+    async deleteAll(userId: string, upTo: string): Promise<void> {
+      await db.execute(sql`
+        DELETE FROM notifications WHERE recipient_id = ${userId}::uuid AND created_at <= ${upTo}::timestamptz`);
     },
   };
 }

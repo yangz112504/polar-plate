@@ -121,14 +121,14 @@ describe("Show older", () => {
     const rows = screen.getAllByRole("listitem");
     expect(rows.map((r) => r.textContent?.includes("newest"))).toEqual([true, false]);
     expect(older).toEqual([CURSOR]);
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show older" })).not.toBeInTheDocument();
   });
 
   it("is not there when everything fits", async () => {
     mockApi([message()]);
     render(<MessageList />);
     await screen.findByRole("listitem");
-    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show older" })).not.toBeInTheDocument();
   });
 
   it("pressing it twice loads the page once", async () => {
