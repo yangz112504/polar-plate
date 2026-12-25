@@ -1,0 +1,129 @@
+import { Router, type RequestHandler } from "express";
+import { z } from "zod";
+import { commentBody, commentErrorMessage } from "../comments/commentBody";
+import { commentJson, threadJson } from "../comments/commentJson";
+import type { CommentRepository } from "../comments/commentRepository";
+import { MAX_MENTIONS, parseMentions } from "../comments/parseMentions";
+import type { PostComment } from "../comments/postComment";
+import { dayKey } from "../lib/dayKey";
+import { mealIdOf } from "../meals/mealIdOf";
+import { mealKeySchema } from "../meals/mealKeys";
+import { getSchedule } from "../menus/schedule";
+import { callerId } from "./authMiddleware";
+import { createCommentLimiter } from "./commentLimiter";
+
+// parentId is the comment being replied to; leave it out for a top comment.
+const postBody = mealKeySchema.extend({ body: commentBody, parentId: z.uuid().optional() });
+const commentIdParam = z.object({ commentId: z.uuid() });
+// Only the literals 1 and -1: "1" (a string), 0, 2 and objects are all rejected.
+const voteBody = z.object({ value: z.union([z.literal(1), z.literal(-1)]) });
+
+/** Same answer for "not yours" and "doesn't exist", so nobody can probe for other users' comments. */
+const NOT_FOUND = { message: "Comment not found" };
+
+/**
+ * Builds the comment routes (SystemDesign.md #39). Like ratings, a meal is named by hall + meal and the
+ * day is always the server's New York day. Every route requires a login.
+ * @param deps.comments Comment repository.
+ * @param deps.postComment Saves a comment together with the messages it causes.
+ * @param deps.requireAuth Middleware that rejects requests without a valid token.
+ * @param deps.now Clock (injected so tests can fix the time).
+ */
+export function createCommentRoutes(deps: {
+  comments: CommentRepository;
+  postComment: PostComment;
+  requireAuth: RequestHandler;
+  now: () => Date;
+}): Router {
+  const router = Router();
+  router.use("/api/comments", deps.requireAuth);
+
+  // Post a comment, or a reply (with parentId), on today's meal.
+  router.post("/api/comments", createCommentLimiter(), async (req, res) => {
+    const parsed = postBody.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ message: commentErrorMessage(parsed.error, "Valid hall, meal, and comment required") });
+      return;
+    }
+    const { hall, meal, body, parentId } = parsed.data;
+    if (parseMentions(body).length > MAX_MENTIONS) {
+      res.status(400).json({ message: `You can tag at most ${MAX_MENTIONS} people in one comment` });
+      return;
+    }
+    // Only meals served today can be commented on (same rule as ratings), checked before touching the DB.
+    const schedule = getSchedule(deps.now());
+    if (!schedule.meals.includes(meal)) {
+      res.status(400).json({ message: `${meal} is not served today` });
+      return;
+    }
+    const me = callerId(req);
+    const created = await deps.postComment({ userId: me, serviceDate: schedule.date, hall, mealType: meal, body, parentId: parentId ?? null });
+    if (!created) {
+      // The parent is gone, or belongs to another meal or day.
+      res.status(404).json(NOT_FOUND);
+      return;
+    }
+    res.status(201).json(commentJson(created, me));
+  });
+
+  // Today's comments for a hall's meal, newest first, each with its replies (oldest first).
+  router.get("/api/comments/:hall/:meal", async (req, res) => {
+    const params = mealKeySchema.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ message: "Invalid hall or meal" });
+      return;
+    }
+    const me = callerId(req);
+    // A read never creates a meal row: no row simply means no comments yet.
+    const rows = await deps.comments.listForMeal(mealIdOf(dayKey(deps.now()), params.data.hall, params.data.meal), me);
+    res.json({ comments: rows.map((row) => threadJson(row, me)) });
+  });
+
+  // Delete one of the caller's own comments (its votes go with it).
+  router.delete("/api/comments/:commentId", async (req, res) => {
+    const params = commentIdParam.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ message: "Invalid comment id" });
+      return;
+    }
+    const deleted = await deps.comments.deleteOwn(callerId(req), params.data.commentId);
+    if (!deleted) {
+      res.status(404).json(NOT_FOUND);
+      return;
+    }
+    res.json({ id: params.data.commentId, deleted: true });
+  });
+
+  // Set the caller's vote (1 = up, -1 = down). Idempotent: the client sends the state it wants, not "toggle".
+  router.put("/api/comments/:commentId/vote", async (req, res) => {
+    const params = commentIdParam.safeParse(req.params);
+    const body = voteBody.safeParse(req.body);
+    if (!params.success || !body.success) {
+      res.status(400).json({ message: params.success ? "Vote must be 1 or -1" : "Invalid comment id" });
+      return;
+    }
+    const summary = await deps.comments.setVote(callerId(req), params.data.commentId, body.data.value);
+    if (!summary) {
+      res.status(404).json(NOT_FOUND);
+      return;
+    }
+    res.json(summary);
+  });
+
+  // Remove the caller's vote. Harmless if they had none.
+  router.delete("/api/comments/:commentId/vote", async (req, res) => {
+    const params = commentIdParam.safeParse(req.params);
+    if (!params.success) {
+      res.status(400).json({ message: "Invalid comment id" });
+      return;
+    }
+    const summary = await deps.comments.removeVote(callerId(req), params.data.commentId);
+    if (!summary) {
+      res.status(404).json(NOT_FOUND);
+      return;
+    }
+    res.json(summary);
+  });
+
+  return router;
+}

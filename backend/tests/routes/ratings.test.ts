@@ -1,6 +1,10 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import request from "supertest";
 import { sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import * as schema from "../../src/db/schema";
+import { TEST_DATABASE_URL } from "../helpers/testDb";
 import { createApp } from "../../src/app";
 import { createTestDb } from "../helpers/testDb";
 import { resetDb } from "../helpers/resetDb";
@@ -96,6 +100,25 @@ describe("POST /api/ratings", () => {
     expect(res.body.avgRating).toBe("4.50");
   });
 
+  // Latency: every statement is a network round trip to the database, so a rating save must stay cheap.
+  // Budget: 1 statement for requireAuth's token check (tokenVersion, Step 5) + 1 for the save itself.
+  it("saves a rating with exactly 2 SQL statements (auth check + one save round trip)", async () => {
+    const statements: string[] = [];
+    const client = postgres(TEST_DATABASE_URL);
+    const countingDb = drizzle(client, { schema, logger: { logQuery: (q) => void statements.push(q) } });
+    try {
+      const countingApp = createApp({ db: countingDb, secretKey: SECRET, now: () => NOW });
+      await rate(aliceToken, { ...meal, rating: 4 }, countingApp); // first rating of the day: creates the meal
+      expect(statements.length).toBe(2);
+      expect(statements[0]).toMatch(/from "users"/i); // the auth lookup comes first
+      statements.length = 0;
+      await rate(aliceToken, { ...meal, rating: 3.5 }, countingApp); // meal exists, rating updated
+      expect(statements.length).toBe(2);
+    } finally {
+      await client.end();
+    }
+  });
+
   it.each(["hall", "meal", "rating"])("returns 400 when %s is missing", async (field) => {
     const res = await rate(aliceToken, { ...meal, rating: 4, [field]: undefined });
     expect(res.status).toBe(400);
@@ -105,6 +128,27 @@ describe("POST /api/ratings", () => {
     const res = await rate(aliceToken, { ...meal, rating });
     expect(res.status).toBe(400);
     expect(await count("ratings")).toBe(0);
+  });
+
+  // Step 3: both ends of the allowed range, and the half steps next to them, are valid.
+  it.each([0.5, 1, 2.5, 4.5, 5])("accepts the score %s and echoes it back", async (rating) => {
+    const res = await rate(aliceToken, { ...meal, rating });
+    expect(res.status).toBe(200);
+    expect(res.body.userRating).toBe(rating);
+    expect(await count("ratings")).toBe(1);
+  });
+
+  // Step 3: a bad score must say what is allowed, not the generic "hall, meal, and rating required".
+  it.each([0, 0.25, 5.5, 2.3, -1, "abc", null])("explains the rule when the rating %j is invalid", async (rating) => {
+    const res = await rate(aliceToken, { ...meal, rating });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe("Rating must be between 0.5 and 5.0 in steps of 0.5");
+  });
+
+  it("keeps the generic message when the hall (not the rating) is wrong", async () => {
+    const res = await rate(aliceToken, { hall: "Foo", meal: "Lunch", rating: 4 });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe("Valid hall, meal, and rating required");
   });
 
   it.each([
@@ -197,15 +241,35 @@ describe("GET /api/ratings/user", () => {
 });
 
 describe("GET /api/ratings/:hall/:meal/all (all of today's ratings)", () => {
-  it("lists ratings highest first with _id, rating and user.username", async () => {
+  // isMine and isFriend let the page tag ratings ("You", "Friend"); the user id is there to link to the profile.
+  it("lists ratings highest first with _id, rating, user, isMine and isFriend", async () => {
     await rate(aliceToken, { ...meal, rating: 2 });
     await rate(bobToken, { ...meal, rating: 5 });
     const res = await get(aliceToken, "/api/ratings/Thorne/Lunch/all");
     expect(res.status).toBe(200);
     expect(res.body.ratings).toEqual([
-      { _id: expect.any(String), rating: 5, user: { username: "bob" } },
-      { _id: expect.any(String), rating: 2, user: { username: "alice" } },
+      { _id: expect.any(String), rating: 5, user: { id: expect.any(String), username: "bob" }, isMine: false, isFriend: false },
+      { _id: expect.any(String), rating: 2, user: { id: expect.any(String), username: "alice" }, isMine: true, isFriend: false },
     ]);
+  });
+
+  it("marks only the caller's own rating as isMine", async () => {
+    await rate(aliceToken, { ...meal, rating: 2 });
+    await rate(bobToken, { ...meal, rating: 5 });
+    const res = await get(bobToken, "/api/ratings/Thorne/Lunch/all");
+    expect(res.body.ratings.map((r: { user: { username: string }; isMine: boolean }) => [r.user.username, r.isMine])).toEqual([
+      ["bob", true],
+      ["alice", false],
+    ]);
+  });
+
+  // Was "never sends user ids". Changed in Step 11: names link to /people/<id>, and comments already send
+  // author ids. An id alone gives access to nothing private.
+  it("sends nothing about a user except id and username", async () => {
+    await rate(aliceToken, { ...meal, rating: 2 });
+    const [row] = (await get(aliceToken, "/api/ratings/Thorne/Lunch/all")).body.ratings;
+    expect(Object.keys(row).sort()).toEqual(["_id", "isFriend", "isMine", "rating", "user"]);
+    expect(Object.keys(row.user).sort()).toEqual(["id", "username"]);
   });
 
   it("never exposes passwords or emails", async () => {

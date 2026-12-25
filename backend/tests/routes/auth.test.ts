@@ -65,6 +65,43 @@ describe("POST /api/users (register)", () => {
     expect(res.status).toBe(400);
   });
 
+  // Registration follows the same rules as renaming / changing the password (Step 5).
+  // Login is NOT checked against these rules, so older accounts with weaker credentials still get in.
+  it.each([
+    ["too short (2 chars)", "ab"],
+    ["too long (21 chars)", "a".repeat(21)],
+    ["has a space", "al ice"],
+    ["has a dot", "al.ice"],
+  ])("returns 400 mentioning the username when it is %s", async (_name, username) => {
+    const res = await request(app).post("/api/users").send({ ...alice, username });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/username/i);
+    expect(await users.findUserByUsername(username)).toBeNull();
+  });
+
+  it.each([
+    ["shorter than 8 characters", "short7!"],
+    ["longer than 72 characters (bcrypt would cut it off)", "x".repeat(73)],
+  ])("returns 400 mentioning the password when it is %s", async (_name, password) => {
+    const res = await request(app).post("/api/users").send({ ...alice, password });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toMatch(/password/i);
+    expect(await users.findUserByUsername("alice")).toBeNull();
+  });
+
+  it("accepts boundary values: a 3-char username with an 8-char password, and a 20-char username with a 72-char password", async () => {
+    expect((await request(app).post("/api/users").send({ username: "abc", email: "a@example.com", password: "12345678" })).status).toBe(201);
+    expect(
+      (await request(app).post("/api/users").send({ username: "b".repeat(20), email: "b@example.com", password: "y".repeat(72) })).status,
+    ).toBe(201);
+  });
+
+  it("still lets an older account with a short password log in", async () => {
+    await users.createUser({ username: "oldtimer", email: "old@example.com", password: await bcrypt.hash("abc", 10) });
+    const res = await request(app).post("/api/sessions").send({ username: "oldtimer", password: "abc" });
+    expect(res.status).toBe(200);
+  });
+
   it("returns 400 'User already exists' for a duplicate username", async () => {
     await registerAlice();
     const res = await request(app).post("/api/users").send({ ...alice, email: "other@example.com" });
@@ -152,18 +189,8 @@ describe("GET /api/users/me", () => {
     expect(JSON.stringify(res.body)).not.toContain("password");
   });
 
-  it("returns 404 when the token's user no longer exists", async () => {
-    const token = await registerAlice();
-    await resetDb(db);
-    const res = await request(app).get("/api/users/me").set("Authorization", `Bearer ${token}`);
-    expect(res.status).toBe(404);
-  });
-
-  it("returns 404, not 500, for an old token whose userId is a Mongo ObjectId", async () => {
-    const oldToken = jwt.sign({ userId: "68aa57aaede85b5ba76e4936", username: "x" }, SECRET);
-    const res = await request(app).get("/api/users/me").set("Authorization", `Bearer ${oldToken}`);
-    expect(res.status).toBe(404);
-  });
+  // A deleted user's token and a legacy Mongo-id token are now rejected earlier (403) by requireAuth;
+  // see tests/routes/tokenRevocation.test.ts.
 });
 
 describe("DELETE /api/sessions (logout)", () => {

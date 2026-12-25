@@ -5,7 +5,8 @@ import { MenuFetchError, MenuFormatError } from "./errors";
 /** Why one hall's menu couldn't be loaded: Bowdoin unreachable/erroring, or its JSON changed shape. */
 export type HallErrorReason = "unreachable" | "format_changed";
 
-const HALLS = ["Thorne", "Moulton"] as const;
+/** The dining halls, in display order (Thorne first). Also used by the stats route. */
+export const HALLS = ["Thorne", "Moulton"] as const;
 type Hall = (typeof HALLS)[number];
 
 /**

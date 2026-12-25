@@ -1,0 +1,91 @@
+"use client";
+
+import { MessageCircle, X } from "lucide-react";
+import { useEffect, useId, useState, type ReactNode } from "react";
+import { useModalDialog } from "@/lib/useModalDialog";
+
+interface CommentsSheetProps {
+  /** Number of comments, shown on the button. */
+  count: number;
+  /** The sheet's content (the `Comments` view in its "sheet" variant). */
+  children: ReactNode;
+}
+
+/**
+ * The comments view on every screen size: a comment-bubble button with the count opens a sheet
+ * (SystemDesign.md #39). Phones get a bottom sheet, like Instagram; desktop (`lg` and up) gets a
+ * full-height panel on the right, since a full-width bottom sheet looks stretched on a wide screen.
+ * The dialog is mounted only while open; `useModalDialog` opens and closes it.
+ * @param props.count Comment count for the button.
+ * @param props.children What the sheet shows.
+ */
+function CommentsSheet({ count, children }: CommentsSheetProps) {
+  const [open, setOpen] = useState(false);
+  const dialogProps = useModalDialog(() => setOpen(false), open);
+  const { ref: dialogRef } = dialogProps;
+  const titleId = useId();
+
+  // Slides the sheet in from its edge (bottom on phones, right on desktop). Runs after the hook above has opened it.
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!open || !dialog) return;
+    // Component-local animation (no global CSS). Skipped with reduced motion or without the Web Animations API.
+    const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    if (!reduce && typeof dialog.animate === "function") {
+      // Same breakpoint as Tailwind's `lg` (1024px), so the motion matches the edge the sheet is pinned to.
+      const desktop = window.matchMedia?.("(min-width: 1024px)").matches;
+      const from = desktop ? "translateX(100%)" : "translateY(100%)";
+      dialog.animate([{ transform: from }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
+    }
+  }, [open, dialogRef]);
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={`Open comments (${count})`}
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+        className="flex min-h-11 cursor-pointer items-center gap-1 rounded-full border border-ink px-3 text-[15px] font-semibold text-ink
+                   transition-colors hover:bg-panel focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brick"
+      >
+        <MessageCircle aria-hidden="true" className="h-5 w-5" />
+        <span className="tabular-nums">{count}</span>
+      </button>
+      {open && (
+        <dialog
+          {...dialogProps}
+          aria-labelledby={titleId}
+          // Phone: pinned to the bottom edge, full width, 85% of the dynamic viewport (dvh follows the mobile URL bar).
+          // Desktop (lg+): pinned to the right edge, full height, 440px wide, rounded on the left (top-left comes from
+          // rounded-t-2xl; corners are set one by one so two radius classes never fight over the same corner).
+          // The env() side padding keeps the text clear of the notch when a phone is on its side.
+          className="fixed inset-x-0 bottom-0 top-auto m-0 flex h-[85dvh] max-h-[85dvh] w-full max-w-none flex-col overflow-hidden
+                     rounded-t-2xl bg-cream-light p-0 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] text-ink shadow-[0_-8px_24px_rgba(35,31,32,0.25)] backdrop:bg-ink/50
+                     lg:inset-y-0 lg:left-auto lg:right-0 lg:h-dvh lg:max-h-dvh lg:w-[440px] lg:rounded-tr-none lg:rounded-bl-2xl
+                     lg:shadow-[-8px_0_24px_rgba(35,31,32,0.25)]"
+        >
+          <div className="flex flex-none items-center justify-between border-b border-line px-4 py-2">
+            {/* A small grab handle, as a visual hint that this is a sheet (not interactive). Phones only. */}
+            <span aria-hidden="true" className="absolute left-1/2 lg:hidden top-1.5 h-1 w-10 -translate-x-1/2 rounded-full bg-line" />
+            <h2 id={titleId} className="pt-1.5 text-xl font-semibold text-brick">
+              Comments
+            </h2>
+            <button
+              type="button"
+              aria-label="Close comments"
+              onClick={() => setOpen(false)}
+              className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink-soft transition-colors
+                         hover:bg-panel focus-visible:outline-2 focus-visible:outline-brick"
+            >
+              <X aria-hidden="true" className="h-5 w-5" />
+            </button>
+          </div>
+          {children}
+        </dialog>
+      )}
+    </>
+  );
+}
+
+export default CommentsSheet;
