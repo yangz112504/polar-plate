@@ -1,3 +1,8 @@
 node_modules/
 .idea/
 .DS_Store
+
+# Personal notes: kept on this computer only
+/CLAUDE.md
+/Plan.md
+/SystemDesign.md
