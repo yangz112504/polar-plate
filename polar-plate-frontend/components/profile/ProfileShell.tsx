@@ -13,6 +13,11 @@ interface ProfileShellProps {
   title?: string;
   /** Where Back goes when there is no previous page; the menu by default. */
   backFallback?: string;
+  /**
+   * On phones, pins Back (arrow only) to the top left, on the same line as the start of the content. The content
+   * must keep its first line clear of it: at least 44px high, with 44px free on the left.
+   */
+  backBesideContent?: boolean;
   /** Passed to the account menu: change it to refresh the unread count. */
   refreshKey?: number;
   children: ReactNode;
@@ -22,7 +27,7 @@ interface ProfileShellProps {
  * The frame of a profile page: the brick header with the logo and account menu, a Back button, the title, and
  * the page's content below. Logging out removes the saved token and goes to /login.
  */
-function ProfileShell({ title, backFallback, refreshKey, children }: ProfileShellProps) {
+function ProfileShell({ title, backFallback, backBesideContent = false, refreshKey, children }: ProfileShellProps) {
   const router = useRouter();
 
   const handleLogout = () => {
@@ -45,9 +50,10 @@ function ProfileShell({ title, backFallback, refreshKey, children }: ProfileShel
           <UserBadge onLogout={handleLogout} refreshKey={refreshKey} />
         </div>
       </header>
-      <main className="mx-auto max-w-2xl space-y-6 px-4 py-8 md:py-12">
-        <div>
-          <BackButton fallback={backFallback} />
+      <main className="relative mx-auto max-w-2xl space-y-6 px-4 py-8 md:py-12">
+        {/* No `top`: it stays at the height it would have had anyway, while the content moves up beside it. */}
+        <div className={backBesideContent ? "max-sm:absolute max-sm:left-4" : undefined}>
+          <BackButton fallback={backFallback} arrowOnPhones={backBesideContent} />
           {title && <h1 className="mt-3 text-4xl font-semibold text-brick">{title}</h1>}
         </div>
         {children}

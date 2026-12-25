@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import FriendButton, { type Relation } from "@/components/FriendButton";
 import Avatar from "@/components/profile/Avatar";
 import FriendsDialog from "@/components/profile/FriendsDialog";
@@ -137,8 +137,8 @@ interface ProfileHeaderProps {
 }
 
 /**
- * The top of a profile, laid out like Instagram's (SystemDesign.md #43). Phones: the name on its own line,
- * the photo beside the numbers, then bio and button. From `sm` up: the photo on the left and everything else
+ * The top of a profile, laid out like Instagram's (SystemDesign.md #43). Phones: the name centered on the line
+ * of the Back button (which `ProfileShell` pins to the left), then the photo beside the numbers, then bio and button. From `sm` up: the photo on the left and everything else
  * in a column on its right, centered as a block. One set of elements serves both, moved by the grid, so the
  * name is only announced once. The streak is missing when the server didn't send it (not a friend).
  */
@@ -147,7 +147,13 @@ function ProfileHeader({ data, onRelationChanged, onOpenFriends }: ProfileHeader
   return (
     // Spacing is margins, not a row gap: a gap would also appear around the empty row of a missing bio.
     <header className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-5 sm:mx-auto sm:w-fit sm:gap-x-12">
-      <h1 className="col-span-2 text-3xl font-semibold text-ink [overflow-wrap:anywhere] sm:col-span-1 sm:col-start-2">{user.username}</h1>
+      {/* Phones: 44px free on BOTH sides, so the name clears Back and is still centered on the screen. */}
+      <h1
+        className="col-span-2 px-11 py-1.5 text-center text-balance text-[22px]/8 font-semibold text-ink [overflow-wrap:anywhere]
+                   sm:col-span-1 sm:col-start-2 sm:p-0 sm:text-left sm:text-wrap sm:text-3xl"
+      >
+        {user.username}
+      </h1>
       {/* An explicit row range: `row-span-*` is a shorthand that would override the start row (see #34). */}
       <Avatar
         person={user}
@@ -178,6 +184,11 @@ function ProfileHeader({ data, onRelationChanged, onOpenFriends }: ProfileHeader
       </div>
     </header>
   );
+}
+
+/** A message in place of the profile. On phones it keeps clear of the Back button on the same line. */
+function ProfileMessage({ children }: { children: ReactNode }) {
+  return <p className="text-ink-soft max-sm:py-2.5 max-sm:pl-11">{children}</p>;
 }
 
 interface PublicProfileProps {
@@ -218,9 +229,9 @@ function Profile({ userId, onChanged }: PublicProfileProps) {
     };
   }, [userId, reloadKey, frontEndUrl]);
 
-  if (problem === "missing") return <p className="text-ink-soft">This profile doesn&apos;t exist.</p>;
+  if (problem === "missing") return <ProfileMessage>This profile doesn&apos;t exist.</ProfileMessage>;
   // A failed reload keeps what is on screen; it is still correct apart from the counts.
-  if (!data) return <p className="text-ink-soft">{problem ? "Couldn't load this profile. Please refresh the page." : "Loading profile..."}</p>;
+  if (!data) return <ProfileMessage>{problem ? "Couldn't load this profile. Please refresh the page." : "Loading profile..."}</ProfileMessage>;
   const { user, relation } = data;
 
   /** Applies the new relation at once (so private data disappears without waiting), then reloads the rest. */

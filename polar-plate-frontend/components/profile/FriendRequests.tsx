@@ -13,8 +13,10 @@ import type { Person } from "@/lib/usePeopleSearch";
  * Renders nothing while loading and when there are none.
  * Side effects: GET /api/friends when it appears.
  * @param onAnswered Called after a request was accepted or declined on the server.
+ * @param onLoaded Called once the list is on screen, with the server's time when it read it. Must be stable
+ *        (e.g. a state setter): a new function would load the list again.
  */
-function FriendRequests({ onAnswered }: { onAnswered: () => void }) {
+function FriendRequests({ onAnswered, onLoaded }: { onAnswered: () => void; onLoaded: (asOf: string) => void }) {
   const [requests, setRequests] = useState<Person[]>([]);
   const [failed, setFailed] = useState(false);
   const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
@@ -26,7 +28,9 @@ function FriendRequests({ onAnswered }: { onAnswered: () => void }) {
         const res = await authFetch(`${frontEndUrl}/api/friends`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        if (!cancelled) setRequests(data.incoming);
+        if (cancelled) return;
+        setRequests(data.incoming);
+        onLoaded(data.asOf);
       } catch (err) {
         console.error("Error loading friend requests:", err instanceof Error ? err.message : err);
         if (!cancelled) setFailed(true);
@@ -36,7 +40,7 @@ function FriendRequests({ onAnswered }: { onAnswered: () => void }) {
     return () => {
       cancelled = true;
     };
-  }, [frontEndUrl]);
+  }, [frontEndUrl, onLoaded]);
 
   if (failed) return <p className="text-ink-soft">Couldn&apos;t load your friend requests.</p>;
   if (requests.length === 0) return null;

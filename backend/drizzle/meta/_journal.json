@@ -78,6 +78,13 @@
       "when": 1798046358071,
       "tag": "0010_user_bio",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798162425433,
+      "tag": "0011_notifications_seen_at",
+      "breakpoints": true
     }
   ]
 }

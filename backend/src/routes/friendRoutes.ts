@@ -31,7 +31,7 @@ export function createFriendRoutes(deps: { friends: FriendRepository; requireAut
     message: { message: "Too many friend requests. Try again later." },
   });
 
-  // The caller's friends and open requests.
+  // The caller's friends and open requests. `asOf` goes back to PUT /api/notifications/seen.
   router.get("/api/friends", async (req, res) => {
     res.json(await deps.friends.listFor(callerId(req)));
   });

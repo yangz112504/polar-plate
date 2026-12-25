@@ -28,10 +28,10 @@ export function createMessageRoutes(deps: {
   const router = Router();
   router.use("/api/messages", deps.requireAuth);
 
-  // The caller's messages, newest first.
+  // The caller's messages, newest first. `asOf` goes back to PUT /api/notifications/seen.
   router.get("/api/messages", async (req, res) => {
-    const rows = await deps.notifications.listFor(callerId(req), deps.now());
-    const messages = rows.map((m) => ({
+    const listed = await deps.notifications.listFor(callerId(req), deps.now());
+    const messages = listed.messages.map((m) => ({
       id: m.id,
       kind: m.kind,
       createdAt: m.createdAt,
@@ -40,7 +40,7 @@ export function createMessageRoutes(deps: {
       from: { id: m.fromId, username: m.fromUsername },
       meal: { date: m.serviceDate, hall: m.hall, meal: m.mealType },
     }));
-    res.json({ messages });
+    res.json({ messages, asOf: listed.asOf });
   });
 
   // For the unread badge.

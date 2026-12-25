@@ -17,6 +17,9 @@ export const users = pgTable(
     tokenVersion: integer("token_version").notNull().default(0),
     // Shown on the profile page. Null = none; an empty text is never stored.
     bio: text("bio"),
+    // "Seen until" (a watermark): replies, tags and friend requests older than this don't count in the account
+    // badge. Null = the Notifications page was never opened, so everything counts. See SystemDesign.md #45.
+    notificationsSeenAt: timestamp("notifications_seen_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   // A null bio passes: a CHECK only refuses rows where the condition is false, and null is "unknown".

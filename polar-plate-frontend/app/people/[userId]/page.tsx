@@ -11,7 +11,7 @@ function PersonPage() {
   const { userId } = useParams<{ userId: string }>();
   const [changes, setChanges] = useState(0);
   return (
-    <ProfileShell refreshKey={changes}>
+    <ProfileShell backBesideContent refreshKey={changes}>
       <PublicProfile userId={userId} onChanged={() => setChanges((n) => n + 1)} />
     </ProfileShell>
   );

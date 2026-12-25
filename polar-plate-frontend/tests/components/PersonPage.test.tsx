@@ -12,9 +12,14 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 
-/** Fake server: a stranger's profile, the logged-in user, and nothing unread. */
-function mockApi() {
+/**
+ * Fake server: a stranger's profile, the logged-in user, and nothing unread.
+ * @param profileAnswer "missing" answers the profile with 404; "never" leaves it loading.
+ */
+function mockApi(profileAnswer: "ok" | "missing" | "never" = "ok") {
   vi.stubGlobal("fetch", async (url: string) => {
+    if (url.endsWith("/profile") && profileAnswer === "never") return new Promise(() => {});
+    if (url.endsWith("/profile") && profileAnswer === "missing") return { ok: false, status: 404, json: async () => ({ message: "User not found" }) };
     const body = url.endsWith("/profile")
       ? { user: { id: "u-ann", username: "ann", bio: null }, friendCount: 2, ratingCount: 68, relation: "none", streak: null }
       : url.endsWith("/users/me")
@@ -41,4 +46,25 @@ it("has the username as its only main heading, with no 'Profile' title, and a pl
   expect(screen.queryByRole("heading", { name: "Profile" })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Back" })).toBeInTheDocument();
   expect(screen.queryByText(/back to the menu/i)).not.toBeInTheDocument();
+});
+
+// Plan.md item 10: on phones Back shares a line with the username. That line only exists once the profile has
+// loaded, so make sure Back is there without it too. (Where things sit is checked in a real browser: jsdom has no layout.)
+it("has exactly one Back button while loading and when the profile doesn't exist", async () => {
+  for (const [answer, message] of [["never", "Loading profile..."], ["missing", "This profile doesn't exist."]] as const) {
+    mockApi(answer);
+    const { unmount } = render(<PersonPage />);
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Back" })).toHaveLength(1);
+    unmount();
+  }
+});
+
+// Keyboard and screen-reader users should reach things in the order they are seen: Back on the left, then the name.
+it("has Back before the username, exactly once", async () => {
+  render(<PersonPage />);
+  const name = await screen.findByRole("heading", { level: 1 });
+  const back = screen.getAllByRole("button", { name: "Back" });
+  expect(back).toHaveLength(1);
+  expect(back[0].compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });

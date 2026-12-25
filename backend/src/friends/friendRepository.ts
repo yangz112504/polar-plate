@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { isForeignKeyViolation } from "../comments/commentRepository";
 import type { Db } from "../db/client";
+import { AS_OF, seenUntil } from "../notifications/watermark";
 
 /** A user as shown in the friends lists: never the email. */
 export type FriendRow = { id: string; username: string };
@@ -90,20 +91,27 @@ export function createFriendRepository(db: Db) {
     /**
      * Lists a user's friends and open requests.
      * @param me The user.
+     * @returns The lists, and `asOf`: the database's time when it read them, for `markSeen` in notificationRepository.ts.
      */
-    async listFor(me: string): Promise<FriendLists> {
-      const rows = await db.execute<FriendRow & { relation: keyof FriendLists }>(sql`
-        SELECT u.id, u.username,
-               CASE WHEN f.status = 'accepted' THEN 'friends'
-                    WHEN f.requested_by = ${me}::uuid THEN 'outgoing'
-                    ELSE 'incoming' END AS relation
-        FROM friendships f
-        JOIN users u ON u.id = CASE WHEN f.user_low = ${me}::uuid THEN f.user_high ELSE f.user_low END
-        WHERE f.user_low = ${me}::uuid OR f.user_high = ${me}::uuid
-        ORDER BY CASE WHEN f.status = 'accepted' THEN lower(u.username) END, f.created_at DESC`);
+    async listFor(me: string): Promise<FriendLists & { asOf: string }> {
+      // LEFT JOIN, so `as_of` comes back even without friends or requests: then there is one row, with a null
+      // relation, which `pick` leaves out.
+      const rows = await db.execute<FriendRow & { relation: keyof FriendLists | null; as_of: string }>(sql`
+        SELECT ${AS_OF} AS as_of, listed.id, listed.username, listed.relation
+        FROM (SELECT 1) one
+        LEFT JOIN (
+          SELECT u.id, u.username, f.status, f.created_at,
+                 CASE WHEN f.status = 'accepted' THEN 'friends'
+                      WHEN f.requested_by = ${me}::uuid THEN 'outgoing'
+                      ELSE 'incoming' END AS relation
+          FROM friendships f
+          JOIN users u ON u.id = CASE WHEN f.user_low = ${me}::uuid THEN f.user_high ELSE f.user_low END
+          WHERE f.user_low = ${me}::uuid OR f.user_high = ${me}::uuid
+        ) listed ON true
+        ORDER BY CASE WHEN listed.status = 'accepted' THEN lower(listed.username) END, listed.created_at DESC`);
       const pick = (relation: keyof FriendLists) =>
         rows.filter((r) => r.relation === relation).map(({ id, username }) => ({ id, username }));
-      return { friends: pick("friends"), incoming: pick("incoming"), outgoing: pick("outgoing") };
+      return { friends: pick("friends"), incoming: pick("incoming"), outgoing: pick("outgoing"), asOf: rows[0].as_of };
     },
 
     /**
@@ -131,14 +139,16 @@ export function createFriendRepository(db: Db) {
     },
 
     /**
-     * Counts the requests waiting for this user's answer, for the account badge.
+     * Counts the requests waiting for this user's answer, for the account badge. Only those newer than the last
+     * visit to the Notifications page; older ones stay in `listFor` until answered.
      * @param me The user.
      */
     async pendingCount(me: string): Promise<number> {
       const rows = await db.execute<{ n: number }>(sql`
         SELECT count(*)::int AS n FROM friendships
         WHERE (user_low = ${me}::uuid OR user_high = ${me}::uuid)
-          AND status = 'pending' AND requested_by <> ${me}::uuid`);
+          AND status = 'pending' AND requested_by <> ${me}::uuid
+          AND created_at > ${seenUntil(me)}`);
       return rows[0].n;
     },
   };

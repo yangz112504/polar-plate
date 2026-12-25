@@ -21,9 +21,12 @@ type Message = {
 /**
  * The lower part of the Notifications page: every reply to you and tag of you from the last 7 days, newest first. Each row links to its
  * conversation. Every row is a solid card; unread ones are white with a brick edge, bold text and an "Unread" label.
- * Side effects: GET /api/messages when it appears. Listing does not mark anything as read.
+ * Side effects: GET /api/messages when it appears. The rows keep their look while the page is open, even after
+ * the page has reported them as seen.
+ * @param onLoaded Called once the list is on screen, with the server's time when it read it. Must be stable
+ *        (e.g. a state setter): a new function would load the list again.
  */
-function MessageList() {
+function MessageList({ onLoaded }: { onLoaded?: (asOf: string) => void }) {
   // null until loaded.
   const [messages, setMessages] = useState<Message[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -36,7 +39,9 @@ function MessageList() {
         const res = await authFetch(`${frontEndUrl}/api/messages`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        if (!cancelled) setMessages(data.messages);
+        if (cancelled) return;
+        setMessages(data.messages);
+        onLoaded?.(data.asOf);
       } catch (err) {
         console.error("Error loading messages:", err instanceof Error ? err.message : err);
         if (!cancelled) setFailed(true);
@@ -46,7 +51,7 @@ function MessageList() {
     return () => {
       cancelled = true;
     };
-  }, [frontEndUrl]);
+  }, [frontEndUrl, onLoaded]);
 
   if (failed) return <p className="text-ink-soft">Couldn&apos;t load your replies and tags.</p>;
   if (!messages) return <p className="text-ink-soft">Loading replies and tags...</p>;

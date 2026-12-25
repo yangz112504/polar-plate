@@ -17,6 +17,7 @@ import { createCommentRoutes } from "./routes/commentRoutes";
 import { createFriendRoutes } from "./routes/friendRoutes";
 import { createHistoryRoutes } from "./routes/historyRoutes";
 import { createMessageRoutes } from "./routes/messageRoutes";
+import { createNotificationRoutes } from "./routes/notificationRoutes";
 import { createProfileRoutes } from "./routes/profileRoutes";
 import { createRatingRoutes } from "./routes/ratingRoutes";
 import { createStatsRoutes } from "./routes/statsRoutes";
@@ -70,6 +71,7 @@ export function createApp(deps: AppDeps): Express {
   app.use(createRatingRoutes({ ratings, meals, requireAuth, now }));
   app.use(createCommentRoutes({ comments, postComment: createPostComment(deps.db), meals, requireAuth, now }));
   app.use(createMessageRoutes({ notifications, comments, requireAuth, now }));
+  app.use(createNotificationRoutes({ notifications, requireAuth }));
   app.use(createFriendRoutes({ friends, requireAuth }));
   // After the user and history routes: /api/users/me/... must reach those, not "/api/users/:userId/...".
   app.use(createProfileRoutes({ users, friends, ratings, requireAuth, now }));

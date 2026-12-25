@@ -262,6 +262,7 @@ describe("lists and count", () => {
       friends: [{ id: cat.id, username: "cat" }],
       incoming: [{ id: ann.id, username: "ann" }],
       outgoing: [],
+      asOf: expect.any(String), // when the lists were read (Step 13)
     });
   });
 
