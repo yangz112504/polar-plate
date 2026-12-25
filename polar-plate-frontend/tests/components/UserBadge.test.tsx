@@ -110,7 +110,8 @@ describe("UserBadge: the dropdown", () => {
   });
 
   // Step 12, slice 6: Settings (now "Edit profile" on your profile), Friends and Messages left the menu.
-  it("opens on click, with the full username, then Profile, Notifications, History and Log out", async () => {
+  // Step 18: Friends is back, and opens the People tab.
+  it("opens on click, with the full username, then Profile, Friends, Notifications, History and Log out", async () => {
     mockMe("zai");
     const user = userEvent.setup();
     renderBadge();
@@ -121,6 +122,7 @@ describe("UserBadge: the dropdown", () => {
     expect(within(menu).getByText("zai")).toBeInTheDocument();
     expect(within(menu).getAllByRole("link").map((a) => [a.textContent, a.getAttribute("href")])).toEqual([
       ["Profile", `/people/${ID}`],
+      ["Friends", "/dashboard?tab=people"],
       ["Notifications", "/profile/notifications"],
       ["History", "/profile/history"],
     ]);

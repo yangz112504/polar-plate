@@ -27,7 +27,7 @@ function CountPill({ count }: { count: number }) {
 
 /**
  * The account button in the header: a colored circle with the user's first letter that opens a small
- * menu (full username, Profile, Notifications, History, on phones "Add to Home Screen", Log out). A dot on the circle means something is waiting: unread replies and tags, or friend requests. This is the "disclosure" pattern: a button with
+ * menu (full username, Profile, Friends, Notifications, History, on phones "Add to Home Screen", Log out). A dot on the circle means something is waiting: unread replies and tags, or friend requests. This is the "disclosure" pattern: a button with
  * `aria-expanded` that shows or hides a panel, simpler and more robust than a full ARIA menu.
  * The menu closes on Escape (focus goes back to the button), on a click outside, when keyboard focus
  * moves out of it, when a link in it is clicked, and when the route changes. Loads the user from GET /api/users/me with the saved
@@ -174,7 +174,10 @@ function UserBadge({ onLogout, refreshKey = 0 }: UserBadgeProps) {
               Profile
             </Link>
           )}
-          {/* Closes the menu itself: when already on the linked page the pathname does not change, so the route-change rule never fires. */}
+          {/* These close the menu themselves: when already on the linked page the pathname does not change, so the route-change rule never fires. */}
+          <Link href="/dashboard?tab=people" onClick={() => setOpen(false)} className={itemClass}>
+            Friends
+          </Link>
           <Link href="/profile/notifications" onClick={() => setOpen(false)} className={`${itemClass} justify-between`}>
             Notifications
             <CountPill count={waiting} />

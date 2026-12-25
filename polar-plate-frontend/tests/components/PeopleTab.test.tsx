@@ -22,6 +22,7 @@ function mockApi(search: (q: string) => unknown = () => json({ users: [] })) {
       searches.push(url);
       return search(new URL(url, "http://x").searchParams.get("q") ?? "");
     }
+    if (url.endsWith("/api/friends")) return json({ friends: [], incoming: [], outgoing: [], asOf: "t" });
     if (url.includes("/api/menus/schedule")) return json({ date: "2026-11-16", meals: ["Lunch", "Dinner"], defaultMeal: "Lunch" });
     if (url.includes("/api/menus/")) return json({ Thorne: [], Moulton: [] });
     if (url.includes("/streak")) return json({ current: 4, longest: 6, ratedToday: true });

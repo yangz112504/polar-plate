@@ -1,3 +1,4 @@
+import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import AllRatings from "@/components/AllRatings";
 import DashboardStats from "@/components/stats/DashboardStats";
@@ -70,6 +71,10 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
   // Which header tab is open. "stats" unmounts the menu view, and leaving stats unmounts DashboardStats,
   // so each visit to Campus stats fetches fresh numbers.
   const [page, setPage] = useState<Page>(pageFromAddress);
+  // Follows the address too: the account menu's "Friends" link changes only that when this page is already open.
+  // (`?.`: there are no search params when Next's router isn't running, e.g. in tests.)
+  const tabInAddress = useSearchParams()?.get("tab");
+  useEffect(() => setPage(pageFromAddress()), [tabInAddress]);
   // Whether the full menu (not just the main dishes) is open. Reset whenever the hall or meal changes.
   const [showFullMenu, setShowFullMenu] = useState(false);
   const scrollTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
