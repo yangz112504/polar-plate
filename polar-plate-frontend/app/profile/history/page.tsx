@@ -59,7 +59,7 @@ function HistoryPage() {
             href="/dashboard"
             className="flex items-center gap-2.5 rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cream lg:gap-3"
           >
-            <PolarBearMark className="h-9 w-9 lg:h-11 lg:w-11" />
+            <PolarBearMark className="h-11 w-11 lg:h-13 lg:w-13" />
             <span className="font-heading text-xl font-extrabold lg:text-[26px]">The Polar Plate</span>
           </Link>
           <UserBadge key={username ?? ""} onLogout={handleLogout} />

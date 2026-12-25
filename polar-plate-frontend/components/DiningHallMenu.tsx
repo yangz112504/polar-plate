@@ -212,7 +212,8 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
         <div className={`relative flex flex-col gap-3.5 lg:gap-4 ${page === "menu" ? "" : "pb-4 lg:pb-5"}`}>
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-2.5 lg:gap-3">
-              <PolarBearMark className="h-9 w-9 lg:h-11 lg:w-11" />
+              {/* Smaller below 375px: the streak shares this line, and the app name would touch it or wrap. */}
+              <PolarBearMark className="h-9 w-9 min-[375px]:h-11 min-[375px]:w-11 lg:h-13 lg:w-13" />
               <span className="font-heading text-xl font-extrabold lg:text-[26px]">The Polar Plate</span>
             </span>
             {/* The streak (Steps 8 and 12) sits just left of the account circle. */}
