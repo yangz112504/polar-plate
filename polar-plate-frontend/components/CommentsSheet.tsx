@@ -1,7 +1,8 @@
 "use client";
 
 import { MessageCircle, X } from "lucide-react";
-import { useEffect, useId, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
+import { useModalDialog } from "@/lib/useModalDialog";
 
 interface CommentsSheetProps {
   /** Number of comments, shown on the button. */
@@ -14,23 +15,20 @@ interface CommentsSheetProps {
  * The comments view on every screen size: a comment-bubble button with the count opens a sheet
  * (SystemDesign.md #39). Phones get a bottom sheet, like Instagram; desktop (`lg` and up) gets a
  * full-height panel on the right, since a full-width bottom sheet looks stretched on a wide screen.
- * The sheet is the browser's native `<dialog>` opened with `showModal()`, which gives a focus trap, Escape
- * to close and a backdrop without any library. The dialog is mounted only while open; when the browser
- * closes it itself (Escape), its "close" event brings our state back in sync.
+ * The dialog is mounted only while open; `useModalDialog` opens and closes it.
  * @param props.count Comment count for the button.
  * @param props.children What the sheet shows.
  */
 function CommentsSheet({ count, children }: CommentsSheetProps) {
   const [open, setOpen] = useState(false);
-  const dialogRef = useRef<HTMLDialogElement>(null);
+  const dialogProps = useModalDialog(() => setOpen(false), open);
+  const { ref: dialogRef } = dialogProps;
   const titleId = useId();
-  const pressStartedOnBackdrop = useRef(false);
 
-  // Runs when the dialog mounts: open it as a modal and slide it in from its edge (bottom on phones, right on desktop).
+  // Slides the sheet in from its edge (bottom on phones, right on desktop). Runs after the hook above has opened it.
   useEffect(() => {
     const dialog = dialogRef.current;
     if (!open || !dialog) return;
-    if (!dialog.open) dialog.showModal();
     // Component-local animation (no global CSS). Skipped with reduced motion or without the Web Animations API.
     const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     if (!reduce && typeof dialog.animate === "function") {
@@ -39,22 +37,7 @@ function CommentsSheet({ count, children }: CommentsSheetProps) {
       const from = desktop ? "translateX(100%)" : "translateY(100%)";
       dialog.animate([{ transform: from }, { transform: "none" }], { duration: 260, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" });
     }
-  }, [open]);
-
-  /**
-   * Remembers whether a press began on the backdrop (the `<dialog>` itself, not something inside the panel).
-   * Needed because a drag that starts inside (selecting text in the box) and ends outside the panel also
-   * reports its click on the `<dialog>`, which would otherwise close the sheet and lose the draft.
-   */
-  function onDialogPointerDown(e: PointerEvent<HTMLDialogElement>) {
-    pressStartedOnBackdrop.current = e.target === e.currentTarget;
-  }
-
-  /** Closes on a click on the backdrop, but only if the press also started there (see above). */
-  function onDialogClick(e: MouseEvent<HTMLDialogElement>) {
-    if (e.target === e.currentTarget && pressStartedOnBackdrop.current) setOpen(false);
-    pressStartedOnBackdrop.current = false;
-  }
+  }, [open, dialogRef]);
 
   return (
     <>
@@ -71,11 +54,8 @@ function CommentsSheet({ count, children }: CommentsSheetProps) {
       </button>
       {open && (
         <dialog
-          ref={dialogRef}
+          {...dialogProps}
           aria-labelledby={titleId}
-          onClose={() => setOpen(false)}
-          onPointerDown={onDialogPointerDown}
-          onClick={onDialogClick}
           // Phone: pinned to the bottom edge, full width, 85% of the dynamic viewport (dvh follows the mobile URL bar).
           // Desktop (lg+): pinned to the right edge, full height, 440px wide, rounded on the left (top-left comes from
           // rounded-t-2xl; corners are set one by one so two radius classes never fight over the same corner).

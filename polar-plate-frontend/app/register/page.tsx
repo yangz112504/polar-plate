@@ -6,6 +6,8 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod'; 
 import * as z from 'zod'; 
 import { useRouter } from 'next/navigation'; 
+import { withNext } from '@/lib/returnPath';
+import { useReturnPath } from '@/lib/useReturnPath';
 import { passwordSchema, usernameSchema } from '@/lib/credentialRules';
 import InfoOutlineIcon from '@mui/icons-material/InfoOutline';
 import { Tooltip } from '@mui/material'; 
@@ -24,9 +26,13 @@ const registerSchema = z.object({
 
 type RegisterForm = z.infer<typeof registerSchema>;
 
-/** Registration form. On success shows a message and sends the user to /login after a second. */
+/**
+ * Registration form. On success the user is logged in directly (the server answers with a JWT, which is stored) and
+ * goes to the page they came from (`?next=`), else the dashboard.
+ */
 function RegisterPage() {
   const router = useRouter();
+  const returnPath = useReturnPath();
   const { register, handleSubmit, formState: { errors } } = useForm<RegisterForm>({
     resolver: zodResolver(registerSchema),
   });
@@ -55,13 +61,12 @@ function RegisterPage() {
         }),
       });
 
-      const responseData: { message?: string } = await response.json();
+      const responseData: { message?: string; token?: string } = await response.json();
 
       if (response.ok) {
-        setSuccessMessage(responseData.message || 'Registration successful! You can now login.');
-        setTimeout(() => {
-          router.push('/login');
-        }, 1000);
+        setSuccessMessage(responseData.message || 'Registration successful!');
+        localStorage.setItem('authToken', responseData.token ?? ''); // save JWT
+        router.replace(returnPath ?? '/dashboard'); // replace: Back shouldn't show the form again
       } else {
         // Handle backend validation errors or general error messages
         setGeneralError(responseData.message || 'Registration failed.');
@@ -220,7 +225,7 @@ function RegisterPage() {
 
         <p className="text-center text-sm text-ink-soft mt-6">
           Already have an account?{' '}
-          <Link href="/login" className="text-brick underline-offset-2 hover:underline font-medium">
+          <Link href={withNext("/login", returnPath)} className="text-brick underline-offset-2 hover:underline font-medium">
             Login here
           </Link>
         </p>

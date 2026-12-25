@@ -6,6 +6,8 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { useRouter } from 'next/navigation';
+import { withNext } from '@/lib/returnPath';
+import { useReturnPath } from '@/lib/useReturnPath';
 
 // Validation Schema for login
 const loginSchema = z.object({
@@ -15,9 +17,10 @@ const loginSchema = z.object({
 
 type LoginForm = z.infer<typeof loginSchema>;
 
-/** Login form. Accepts a username or an email, stores the returned JWT and goes to the dashboard. */
+/** Login form. Accepts a username or an email, stores the returned JWT and goes to the page the user came from (`?next=`), else the dashboard. */
 function LoginPage() {
   const router = useRouter();
+  const returnPath = useReturnPath();
   const { register, handleSubmit, formState: { errors } } = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
   });
@@ -55,7 +58,7 @@ function LoginPage() {
         setSuccessMessage(responseData.message || 'Login successful!');
         localStorage.setItem('authToken', responseData.token ?? ''); // save JWT
 
-        router.push('/dashboard'); 
+        router.replace(returnPath ?? '/dashboard'); // replace: Back shouldn't show the login form again
       } else {
         setGeneralError(responseData.message || 'Login failed. Invalid credentials.');
       }
@@ -162,7 +165,7 @@ function LoginPage() {
 
         <p className="text-center text-sm text-ink-soft mt-6">
           Don&apos;t have an account?{' '}
-          <Link href="/register" className="text-brick underline-offset-2 hover:underline font-medium">
+          <Link href={withNext("/register", returnPath)} className="text-brick underline-offset-2 hover:underline font-medium">
             Register here
           </Link>
         </p>

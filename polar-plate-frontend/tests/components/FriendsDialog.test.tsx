@@ -246,3 +246,20 @@ describe("Friends pop-up: unfriending", () => {
     expect(screen.getByRole("button", { name: "2 friends", hidden: true })).toBeInTheDocument();
   });
 });
+
+// The empty area below a short list belongs to the <dialog> itself, just like the backdrop, so only the position of
+// the click tells them apart. The fake browser has no layout, so the pop-up gets a box by hand: 100-300 both ways.
+describe("a click that lands on the <dialog> itself", () => {
+  it.each([
+    ["stays open inside its box (the empty area below the list)", 200, 250, true],
+    ["closes beside its box (the backdrop)", 50, 250, false],
+    ["closes below its box (the backdrop)", 200, 350, false],
+  ])("%s", async (_what, clientX, clientY, staysOpen) => {
+    mockApi({ relation: "self" });
+    const dialog = await openDialog();
+    dialog.getBoundingClientRect = () => new DOMRect(100, 100, 200, 200);
+    fireEvent.pointerDown(dialog, { clientX, clientY });
+    fireEvent.click(dialog, { clientX, clientY });
+    expect(screen.queryAllByRole("dialog")).toHaveLength(staysOpen ? 1 : 0);
+  });
+});

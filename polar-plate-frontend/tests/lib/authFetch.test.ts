@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authFetch } from "@/lib/authFetch";
 
-/** Replaces window.location with a stub so a redirect can be observed instead of performed. */
+/** Replaces window.location (a profile page) with a stub so a redirect can be observed instead of performed. */
 function stubLocation() {
   const assign = vi.fn();
-  Object.defineProperty(window, "location", { value: { assign }, configurable: true, writable: true });
+  Object.defineProperty(window, "location", { value: { assign, pathname: "/people/u-ann", search: "?x=1", hash: "" }, configurable: true, writable: true });
   return assign;
 }
 /** Mocks fetch with one response. */
@@ -42,13 +42,13 @@ describe("authFetch", () => {
   });
 
   // 403 from a protected route means the token was revoked (password changed elsewhere) or expired.
-  it("on 403 removes the token and sends the user to /login", async () => {
+  it("on 403 removes the token and sends the user to /login, remembering the page", async () => {
     const assign = stubLocation();
     mockFetch(403);
     const res = await authFetch("/x");
     expect(res.status).toBe(403);
     expect(localStorage.getItem("authToken")).toBeNull();
-    expect(assign).toHaveBeenCalledWith("/login");
+    expect(assign).toHaveBeenCalledWith(`/login?next=${encodeURIComponent("/people/u-ann?x=1")}`);
   });
 
   it.each([400, 401, 404, 409, 429, 500])("does not log out on %i", async (status) => {

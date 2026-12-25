@@ -9,6 +9,7 @@ import RatedMeal, { formatDay } from "@/components/profile/RatedMeal";
 import RatingActions from "@/components/profile/RatingActions";
 import RatingComments from "@/components/profile/RatingComments";
 import RatingGroup from "@/components/profile/RatingGroup";
+import ShareProfileDialog from "@/components/profile/ShareProfileDialog";
 import { authFetch } from "@/lib/authFetch";
 import { groupByDay } from "@/lib/groupByDay";
 import type { HistoryEntry } from "@/lib/parseHistory";
@@ -141,6 +142,8 @@ interface ProfileHeaderProps {
   onRelationChanged: (relation: Relation) => void;
   /** Opens the friends pop-up. Missing for strangers, who may see the count but not the list. */
   onOpenFriends?: () => void;
+  /** Opens the share pop-up. Its button only shows on your own profile. */
+  onShare: () => void;
 }
 
 /**
@@ -149,8 +152,10 @@ interface ProfileHeaderProps {
  * in a column on its right, centered as a block. One set of elements serves both, moved by the grid, so the
  * name is only announced once. The streak is missing when the server didn't send it (not a friend).
  */
-function ProfileHeader({ data, onRelationChanged, onOpenFriends }: ProfileHeaderProps) {
+function ProfileHeader({ data, onRelationChanged, onOpenFriends, onShare }: ProfileHeaderProps) {
   const { user, friendCount, ratingCount, relation, streak } = data;
+  const button = `inline-flex min-h-11 cursor-pointer items-center rounded-md border border-brick px-5 text-[15px] font-medium text-brick transition-colors
+                  hover:bg-brick/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brick`;
   return (
     // Spacing is margins, not a row gap: a gap would also appear around the empty row of a missing bio.
     <header className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-5 sm:mx-auto sm:w-fit sm:gap-x-12">
@@ -178,13 +183,14 @@ function ProfileHeader({ data, onRelationChanged, onOpenFriends }: ProfileHeader
       )}
       <div className="col-span-2 mt-4 sm:col-span-1 sm:col-start-2">
         {relation === "self" ? (
-          <Link
-            href="/profile/settings"
-            className="inline-flex min-h-11 items-center rounded-md border border-brick px-5 text-[15px] font-medium text-brick transition-colors
-                       hover:bg-brick/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brick"
-          >
-            Edit profile
-          </Link>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/profile/settings" className={button}>
+              Edit profile
+            </Link>
+            <button type="button" aria-haspopup="dialog" onClick={onShare} className={button}>
+              Share profile
+            </button>
+          </div>
         ) : (
           <FriendButton person={user} relation={relation} onChanged={onRelationChanged} />
         )}
@@ -210,6 +216,7 @@ function Profile({ userId, onChanged }: PublicProfileProps) {
   const [problem, setProblem] = useState<"missing" | "failed" | null>(null);
   const [reloadKey, setReloadKey] = useState(0); // bumped after a friend change
   const [friendsOpen, setFriendsOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
 
   useEffect(() => {
@@ -257,7 +264,12 @@ function Profile({ userId, onChanged }: PublicProfileProps) {
   return (
     <>
       <div className="space-y-6">
-        <ProfileHeader data={data} onRelationChanged={changeRelation} onOpenFriends={maySeeAll ? () => setFriendsOpen(true) : undefined} />
+        <ProfileHeader
+          data={data}
+          onRelationChanged={changeRelation}
+          onOpenFriends={maySeeAll ? () => setFriendsOpen(true) : undefined}
+          onShare={() => setShareOpen(true)}
+        />
         {maySeeAll ? (
           <PrivatePart userId={userId} ownerName={relation === "self" ? undefined : user.username} />
         ) : (
@@ -272,6 +284,7 @@ function Profile({ userId, onChanged }: PublicProfileProps) {
       {friendsOpen && maySeeAll && (
         <FriendsDialog userId={userId} isOwn={relation === "self"} onClose={() => setFriendsOpen(false)} onUnfriended={reloadCounts} />
       )}
+      {shareOpen && <ShareProfileDialog user={user} onClose={() => setShareOpen(false)} />}
     </>
   );
 }
