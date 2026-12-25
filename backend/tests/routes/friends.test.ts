@@ -199,6 +199,44 @@ describe("removing", () => {
   });
 });
 
+// From /code-review: a button on an outdated page must not remove something else than it says.
+describe("removing with ?expect= (what the button was about)", () => {
+  const removeIf = (by: Person, otherId: string, expected: string) => remove(by, otherId).query({ expect: expected });
+
+  it.each(["outgoing", "incoming"])("'%s' does not end a friendship that was accepted meanwhile", async (expected) => {
+    await add(ann, ben.id);
+    await accept(ben, ann.id);
+    const res = await removeIf(ann, ben.id, expected);
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({ userId: ben.id, relation: "friends", message: "You are friends now, so nothing was removed." });
+    expect(await lists(ann)).toEqual({ ...NOBODY, friends: ["ben"] });
+  });
+
+  it("cancels, declines and unfriends when it still matches", async () => {
+    await add(ann, ben.id);
+    expect((await removeIf(ann, ben.id, "outgoing")).body).toEqual({ userId: ben.id, relation: "none" });
+    await add(ann, ben.id);
+    expect((await removeIf(ben, ann.id, "incoming")).body.relation).toBe("none");
+    await add(ann, ben.id);
+    await accept(ben, ann.id);
+    expect((await removeIf(ann, ben.id, "friends")).body.relation).toBe("none");
+    expect(await lists(ann)).toEqual(NOBODY);
+  });
+
+  it("'friends' leaves a newer request alone and says how things stand", async () => {
+    await add(ben, ann.id);
+    const res = await removeIf(ann, ben.id, "friends");
+    expect(res.status).toBe(409);
+    expect(res.body.relation).toBe("incoming");
+    expect(await lists(ann)).toEqual({ ...NOBODY, incoming: ["ben"] });
+  });
+
+  it("is fine when there is nothing left, and refuses an unknown value", async () => {
+    expect((await removeIf(ann, ben.id, "outgoing")).body).toEqual({ userId: ben.id, relation: "none" });
+    expect((await removeIf(ann, ben.id, "nonsense")).status).toBe(400);
+  });
+});
+
 describe("lists and count", () => {
   it("lists friends alphabetically, ignoring case", async () => {
     const zed = await register("Zed");

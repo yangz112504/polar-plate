@@ -58,7 +58,7 @@ describe("FriendButton", () => {
     const fn = mockApi({ userId: "u-ben", relation: "none" });
     const onChanged = show("outgoing");
     await userEvent.click(button("Cancel request to ben"));
-    expect(sent(fn)).toBe("DELETE /api/friends/u-ben");
+    expect(sent(fn)).toBe("DELETE /api/friends/u-ben?expect=outgoing");
     expect(onChanged).toHaveBeenCalledWith("none");
   });
 
@@ -74,7 +74,7 @@ describe("FriendButton", () => {
     const fn = mockApi({ userId: "u-ben", relation: "none" });
     const onChanged = show("incoming");
     await userEvent.click(button("Decline ben"));
-    expect(sent(fn)).toBe("DELETE /api/friends/u-ben");
+    expect(sent(fn)).toBe("DELETE /api/friends/u-ben?expect=incoming");
     expect(onChanged).toHaveBeenCalledWith("none");
   });
 
@@ -85,7 +85,7 @@ describe("FriendButton", () => {
     expect(screen.getByText("Remove ben from your friends?")).toBeInTheDocument();
     expect(fn).not.toHaveBeenCalled();
     await userEvent.click(button("Confirm"));
-    expect(sent(fn)).toBe("DELETE /api/friends/u-ben");
+    expect(sent(fn)).toBe("DELETE /api/friends/u-ben?expect=friends");
     expect(onChanged).toHaveBeenCalledWith("none");
   });
 
@@ -115,6 +115,15 @@ describe("FriendButton", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Too many friend requests. Try again later.", { autoClose: 4000 }));
     expect(onChanged).not.toHaveBeenCalled();
     expect(button("Add ben as a friend")).toBeEnabled();
+  });
+
+  // From /code-review: ben accepted after this page was loaded.
+  it("a refused cancel (409) shows the message and reports how things really stand", async () => {
+    mockApi({ relation: "friends", message: "You are friends now, so nothing was removed." }, 409);
+    const onChanged = show("outgoing");
+    await userEvent.click(button("Cancel request to ben"));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledWith("friends"));
+    expect(toast.error).toHaveBeenCalledWith("You are friends now, so nothing was removed.", { autoClose: 4000 });
   });
 
   it("says so when the server can't be reached", async () => {

@@ -146,8 +146,12 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
     setAverage(0);
     setVotes(0);
     setRatingsFailed(false);
+  }, [hall, meal, day]);
+
+  // Separate from the reset above, so the refresh after a save (refreshKey) doesn't flash "No ratings yet".
+  useEffect(() => {
     fetchRatings();
-  }, [fetchRatings, day]);
+  }, [fetchRatings, day, refreshKey]);
 
   // Clear any pending scroll timer on unmount.
   useEffect(() => () => {
@@ -170,10 +174,12 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
     window.history.replaceState(null, "", next === "menu" ? window.location.pathname : `?tab=${next}`);
   };
 
-  const handleSubmitSuccess = () => {
-    fetchRatings();
-    setRefreshKey((k) => k + 1);
-  };
+  /**
+   * Refreshes everything that depends on ratings after one was saved. Only bumps the key and lets the effects
+   * fetch: this function may be from the render where Submit was pressed, so calling `fetchRatings` here would
+   * ask for the hall that was open then (a *stale closure*), not the one on screen now.
+   */
+  const handleSubmitSuccess = () => setRefreshKey((k) => k + 1);
 
   if (scheduleFailed) {
     return <div className="py-10 text-center text-ink-soft">Couldn&apos;t load today&apos;s meals. Please refresh.</div>;
@@ -336,7 +342,8 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
           className={`row-start-3 mb-6 mt-4 min-h-0 overflow-y-auto px-3.5 lg:col-start-1 lg:row-[3/5] lg:mb-6 lg:px-0
                       ${phoneView === "menu" ? "max-lg:hidden" : ""}`}
         >
-          <AllRatings hall={hall} meal={meal} refreshKey={refreshKey} />
+          {/* The key starts it fresh on a new day, so a failed load can't leave yesterday's list on screen. */}
+          <AllRatings key={schedule.date} hall={hall} meal={meal} refreshKey={refreshKey} />
         </div>
 
         {/* Fixed: your rating */}

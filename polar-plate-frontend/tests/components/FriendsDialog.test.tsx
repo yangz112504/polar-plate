@@ -224,7 +224,9 @@ describe("Friends pop-up: unfriending", () => {
     const dialog = await openDialog();
     await userEvent.click(await within(dialog).findByRole("button", { name: "Unfriend fay" }));
     await userEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
+    // Inside the pop-up: a toast would be drawn behind it (from /code-review).
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("boom");
+    expect(toast.error).not.toHaveBeenCalled();
     expect(names(dialog)).toEqual(["fay", "Sam_B"]);
     expect(screen.getByRole("button", { name: "2 friends", hidden: true })).toBeInTheDocument();
   });

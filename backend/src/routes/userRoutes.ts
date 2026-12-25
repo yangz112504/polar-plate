@@ -20,6 +20,9 @@ const bioBody = z.object({ bio: bioRule });
 const renameBody = z.object({ username: usernameRule });
 // 2-20 username characters: one letter would match too many people, and 20 is the longest username.
 const searchQuery = z.object({ q: z.string().regex(/^[A-Za-z0-9_-]{2,20}$/) });
+// The People tab (scope=people) also finds older names, which could hold any character and be 30 long.
+// Postgres text can't hold \u0000, so that one would be a 500.
+const peopleQuery = z.object({ q: z.string().min(2).max(30).refine((q) => !q.includes("\u0000")) });
 const changePasswordBody = z.object({ currentPassword: nonEmpty, newPassword: passwordRule });
 
 /** Failed password-change attempts allowed per user in one window (guards against guessing with a stolen token). */
@@ -113,12 +116,13 @@ export function createUserRoutes(deps: { auth: AuthService; users: UserRepositor
 
   // Username search for @mentions and the People tab, friends first. Returns only id, username and the friend mark.
   router.get("/api/users/search", deps.requireAuth, searchLimiter, async (req, res) => {
-    const query = searchQuery.safeParse(req.query);
+    const forPeople = req.query.scope === "people";
+    const query = (forPeople ? peopleQuery : searchQuery).safeParse(req.query);
     if (!query.success) {
-      res.status(400).json({ message: "Search needs 2-20 letters, digits, _ or -" });
+      res.status(400).json({ message: forPeople ? "Search needs 2-30 characters" : "Search needs 2-20 letters, digits, _ or -" });
       return;
     }
-    res.json({ users: await deps.users.searchByPrefix(query.data.q, (req as AuthedRequest).user.userId) });
+    res.json({ users: await deps.users.searchByPrefix(query.data.q, (req as AuthedRequest).user.userId, !forPeople) });
   });
 
   // Change username. The token stays valid (only a password change revokes tokens).

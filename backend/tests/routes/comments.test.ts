@@ -66,6 +66,14 @@ describe("authentication on comment routes", () => {
 });
 
 describe("POST /api/comments", () => {
+  // From /code-review: Postgres text can't hold this character, so it used to be a 500.
+  it("refuses a null character with a clear 400", async () => {
+    const res = await post(aliceToken, { ...meal, body: "hi\u0000there" });
+    expect(res.status).toBe(400);
+    expect(res.body.message).toBe("Comment contains an invalid character");
+    expect(await count("comments")).toBe(0);
+  });
+
   it("creates a comment on today's meal and returns it with 201", async () => {
     const res = await post(aliceToken, { ...meal, body: "Great soup" });
     expect(res.status).toBe(201);

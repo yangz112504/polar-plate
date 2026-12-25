@@ -537,3 +537,31 @@ describe("Comments placement (a comment button on the date line opens the sheet,
     expect(await screen.findByRole("button", { name: "Open comments (3)" })).toBeInTheDocument();
   });
 });
+
+// From /code-review: the refresh after a save used to ask for the hall that was open when Submit was pressed.
+describe("switching hall while a rating is being saved", () => {
+  it("keeps showing the new hall's average", async () => {
+    let finishSave: () => void = () => {};
+    const averages: string[] = [];
+    const base = mockApi();
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const ok = (body: unknown) => ({ ok: true, status: 200, json: async () => body });
+      if (init?.method === "POST") return new Promise((r) => { finishSave = () => r(ok({ updated: false })); });
+      const hall = url.match(/\/api\/ratings\/(Thorne|Moulton)\/Breakfast$/)?.[1];
+      if (!hall) return base(url);
+      averages.push(hall);
+      return ok(hall === "Thorne" ? { avgRating: "4.2", totalRatings: 37 } : { avgRating: "3.1", totalRatings: 12 });
+    });
+    render(<DiningHallMenu />);
+    await screen.findByText("37 ratings");
+    await userEvent.click(screen.getByRole("button", { name: "Rate 4 stars" }));
+    await userEvent.click(screen.getByRole("button", { name: "Submit Rating" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Moulton" }));
+    await screen.findByText("12 ratings");
+    const before = averages.length;
+    await act(async () => finishSave());
+    await waitFor(() => expect(averages.length).toBe(before + 1));
+    expect(averages.at(-1)).toBe("Moulton");
+    expect(screen.getByText("12 ratings")).toBeInTheDocument();
+  });
+});

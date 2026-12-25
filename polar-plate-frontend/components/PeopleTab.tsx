@@ -2,7 +2,7 @@ import { Search } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import Avatar from "@/components/profile/Avatar";
-import { usePeopleSearch } from "@/lib/usePeopleSearch";
+import { MAX_SEARCH_LENGTH, usePeopleSearch } from "@/lib/usePeopleSearch";
 
 /**
  * The People tab of the main page: find anyone by the start of their username (SystemDesign.md #43). At most
@@ -27,7 +27,7 @@ function PeopleTab() {
           // Phones would otherwise capitalize or "correct" a username.
           autoCapitalize="none"
           spellCheck={false}
-          maxLength={20}
+          maxLength={MAX_SEARCH_LENGTH}
           value={text}
           onChange={(e) => setText(e.target.value)}
           className="h-11 w-full rounded-lg border border-line bg-white pl-10 pr-3 text-base focus:outline-none focus:ring-2 focus:ring-brick"

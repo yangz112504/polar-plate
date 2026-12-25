@@ -23,7 +23,9 @@ const commentBody = z
   .string()
   .trim()
   .min(1, "Comment can't be empty")
-  .max(MAX_COMMENT_LENGTH, `Comment must be ${MAX_COMMENT_LENGTH} characters or fewer`);
+  .max(MAX_COMMENT_LENGTH, `Comment must be ${MAX_COMMENT_LENGTH} characters or fewer`)
+  // Postgres text can't hold this character; without the check, saving it would be a 500 (same as bioRule).
+  .refine((body) => !body.includes("\u0000"), "Comment contains an invalid character");
 // parentId is the comment being replied to; leave it out for a top comment.
 const postBody = mealKeySchema.extend({ body: commentBody, parentId: z.uuid().optional() });
 const commentIdParam = z.object({ commentId: z.uuid() });
@@ -68,8 +70,8 @@ export function createCommentRoutes(deps: {
   router.post("/api/comments", commentLimiter, async (req, res) => {
     const parsed = postBody.safeParse(req.body);
     if (!parsed.success) {
-      // A length problem gets its specific message; anything else (bad hall, wrong types) a generic one.
-      const bodyIssue = parsed.error.issues.find((i) => i.path[0] === "body" && (i.code === "too_small" || i.code === "too_big"));
+      // A length problem or an invalid character ("custom") gets its specific message; anything else (bad hall, wrong types) a generic one.
+      const bodyIssue = parsed.error.issues.find((i) => i.path[0] === "body" && ["too_small", "too_big", "custom"].includes(i.code));
       res.status(400).json({ message: bodyIssue?.message ?? "Valid hall, meal, and comment required" });
       return;
     }

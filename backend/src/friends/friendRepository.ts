@@ -67,11 +67,24 @@ export function createFriendRepository(db: Db) {
     },
 
     /**
-     * Deletes whatever is between two users: cancels or declines a request, or ends a friendship. Does
-     * nothing if there is no row.
+     * Cancels or declines a request, or ends a friendship. The check and the delete are one statement, so
+     * the other person can't accept in between (*precondition check*).
+     * @param me The user removing.
+     * @param other The other user.
+     * @param expected What the caller believes is there; anything else is left alone. Leave it out to delete
+     *        whatever is there.
+     * @returns How the two stand now: "none" if it was removed or nothing was there, otherwise the relation
+     *          that did not match and was kept.
      */
-    async remove(me: string, other: string): Promise<void> {
-      await db.execute(sql`DELETE FROM friendships WHERE ${isPair(me, other)}`);
+    async remove(me: string, other: string, expected?: Exclude<Relation, "none">): Promise<Relation> {
+      const matches = {
+        outgoing: sql`AND status = 'pending' AND requested_by = ${me}::uuid`,
+        incoming: sql`AND status = 'pending' AND requested_by <> ${me}::uuid`,
+        friends: sql`AND status = 'accepted'`,
+      };
+      const rows = await db.execute(sql`
+        DELETE FROM friendships WHERE ${isPair(me, other)} ${expected ? matches[expected] : sql``} RETURNING 1`);
+      return rows.length > 0 ? "none" : this.relationTo(me, other);
     },
 
     /**

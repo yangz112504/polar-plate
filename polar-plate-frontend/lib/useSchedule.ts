@@ -10,11 +10,12 @@ export interface Schedule {
 /**
  * Loads the server's meal schedule and keeps it fresh: when the user returns to the tab or window,
  * it asks again, and if the server's day has changed since the page loaded it calls `onNewDay`.
- * A failed refetch is ignored (the old schedule keeps working); only the first load can set `failed`.
+ * A failed refetch is ignored (the old schedule keeps working); only the first load can set `failed`,
+ * and any later success clears it.
  * Returning to a tab fires both the visibility and focus events, so only one request runs at a time.
  * @param baseUrl Backend base URL.
  * @param onNewDay Called when the server's day changes while the page stays open.
- * @returns The schedule (null until loaded) and whether the first load failed.
+ * @returns The schedule (null until loaded) and whether loading failed so far.
  */
 export function useSchedule(
   baseUrl: string | undefined,
@@ -43,6 +44,7 @@ export function useSchedule(
         const changedDay = knownDate.current !== null && knownDate.current !== data.date;
         knownDate.current = data.date;
         setSchedule(data);
+        setFailed(false); // a later load can succeed after the first one failed
         if (changedDay) onNewDayRef.current();
       } catch (err) {
         console.error("Error fetching meal schedule:", err instanceof Error ? err.message : err);

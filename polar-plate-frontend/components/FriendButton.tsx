@@ -20,36 +20,52 @@ const outlined = `${buttonClass} text-brick hover:bg-brick/10`;
 interface FriendButtonProps {
   person: { id: string; username: string };
   relation: Relation;
-  /** Called with the new relation after the server confirmed the change (not on failure). */
+  /** Called with the relation the server reports: after a change, or when it refused because things had changed. */
   onChanged: (relation: Relation) => void;
+  /** Shows errors as text under the Unfriend button instead of a toast. Needed inside a pop-up, which covers toasts. */
+  inlineErrors?: boolean;
 }
 
 /**
  * The friend action(s) for one person: Add, Cancel request, Accept / Decline, or Unfriend (which asks first).
  * The parent owns the relation; this only sends the change and reports what the server answered, because
  * adding someone who already asked you makes you friends at once. Buttons are disabled while a request runs.
- * Side effects: PUT or DELETE /api/friends/...; an error toast with the server's message on failure.
+ * A DELETE also says what the button was about, so an outdated page can't end a friendship with "Cancel request".
+ * Side effects: PUT or DELETE /api/friends/...; shows the server's message on failure.
  */
-function FriendButton({ person, relation, onChanged }: FriendButtonProps) {
+function FriendButton({ person, relation, onChanged, inlineErrors = false }: FriendButtonProps) {
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null); // only used with inlineErrors
   const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
+
+  /**
+   * Shows a failure where the user can see it: under the button, or as a toast.
+   * @param message Text to show.
+   */
+  function showError(message: string) {
+    if (inlineErrors) setError(message);
+    else toast.error(message, ERROR_TOAST);
+  }
 
   /**
    * Sends one change for this person and reports the new relation.
    * @param method PUT to add or accept, DELETE to cancel, decline or unfriend.
    * @param suffix "/accept" when accepting, otherwise empty.
+   * Side effects: on 409 (the relation had already changed) shows the message and reports the current relation.
    */
   async function send(method: "PUT" | "DELETE", suffix = "") {
     setBusy(true);
+    setError(null);
+    const query = method === "DELETE" ? `?expect=${relation}` : "";
     try {
-      const res = await authFetch(`${frontEndUrl}/api/friends/${person.id}${suffix}`, { method });
+      const res = await authFetch(`${frontEndUrl}/api/friends/${person.id}${suffix}${query}`, { method });
       const body = await res.json().catch(() => ({}));
-      if (res.ok) onChanged(body.relation);
-      else toast.error(body.message || "Something went wrong. Please try again.", ERROR_TOAST);
+      if (!res.ok) showError(body.message || "Something went wrong. Please try again.");
+      if (res.ok || (res.status === 409 && body.relation)) onChanged(body.relation);
     } catch (err) {
       console.error("Friend request failed:", err instanceof Error ? err.message : err);
-      toast.error("Couldn't reach the server. Please try again.", ERROR_TOAST);
+      showError("Couldn't reach the server. Please try again.");
     } finally {
       setBusy(false);
       setConfirming(false);
@@ -94,9 +110,16 @@ function FriendButton({ person, relation, onChanged }: FriendButtonProps) {
     );
   }
   return (
-    <button type="button" className={outlined} aria-label={`Unfriend ${name}`} onClick={() => setConfirming(true)}>
-      Unfriend
-    </button>
+    <>
+      <button type="button" className={outlined} aria-label={`Unfriend ${name}`} onClick={() => setConfirming(true)}>
+        Unfriend
+      </button>
+      {error && (
+        <p role="alert" className="w-full text-sm text-red-700">
+          {error}
+        </p>
+      )}
+    </>
   );
 }
 

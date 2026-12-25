@@ -79,8 +79,8 @@ function RatingHistory({ onRatingDeleted }: { onRatingDeleted?: () => void } = {
   const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
   const [sort, setSort] = useState<Sort>("newest");
   const [page, setPage] = useState(0);
-  // `sort` is the order these entries are in. It lags behind the one just picked until the answer arrives.
-  const [data, setData] = useState<(HistoryPage & { sort: Sort }) | null>(null);
+  // `sort` and `page` say what these entries are. They lag behind the ones just picked until the answer arrives.
+  const [data, setData] = useState<(HistoryPage & { sort: Sort; page: number }) | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [reloadKey, setReloadKey] = useState(0); // bumped to re-fetch after a change
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -107,7 +107,7 @@ function RatingHistory({ onRatingDeleted }: { onRatingDeleted?: () => void } = {
         // Deleting the last row of a page leaves it empty: step back to the previous page.
         if (parsed.entries.length === 0 && page > 0) setPage(page - 1);
         else {
-          setData({ ...parsed, sort });
+          setData({ ...parsed, sort, page });
           setLoadFailed(false);
         }
       } catch (err) {
@@ -185,6 +185,9 @@ function RatingHistory({ onRatingDeleted }: { onRatingDeleted?: () => void } = {
     "min-h-11 cursor-pointer rounded-md border border-brick px-5 font-medium text-brick transition-colors hover:bg-brick/10 " +
     "disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brick";
 
+  // After a failed load the old rows may belong to another page or order than the controls say. Then they are
+  // hidden; if only a refresh of the same page failed, they stay.
+  const rowsMatch = data.sort === sort && data.page === page;
   const favorites = data.entries.filter((e) => e.isFavorite);
   const others = data.entries.filter((e) => !e.isFavorite);
   /**
@@ -232,8 +235,17 @@ function RatingHistory({ onRatingDeleted }: { onRatingDeleted?: () => void } = {
         </select>
       </div>
 
+      {loadFailed && (
+        <div role="alert" className="space-y-3 rounded-md border border-red-200 bg-red-100 p-3 text-sm text-red-700">
+          <p>Could not load these ratings.</p>
+          <button type="button" className={buttonClass} onClick={() => setReloadKey((k) => k + 1)}>
+            Try again
+          </button>
+        </div>
+      )}
+
       {/* Only the date sorts keep a day's meals together; sorted by rating, a day would come up again and again. */}
-      <section aria-label="Rating history" className="space-y-8">
+      {(!loadFailed || rowsMatch) && <section aria-label="Rating history" className="space-y-8">
         {favorites.length > 0 && (
           <RatingGroup title="Favorites" level={2}>
             {favorites.map((e) => row(e, true))}
@@ -252,7 +264,7 @@ function RatingHistory({ onRatingDeleted }: { onRatingDeleted?: () => void } = {
         ) : (
           <ul className="space-y-4">{others.map((e) => row(e, true))}</ul>
         )}
-      </section>
+      </section>}
 
       {totalPages > 1 && (
         <nav aria-label="History pages" className="flex items-center justify-between gap-3">

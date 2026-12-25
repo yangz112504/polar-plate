@@ -46,6 +46,17 @@ describe("useSchedule", () => {
     expect(result.current.schedule).toBeNull();
   });
 
+  // From /code-review: the error used to stay until a manual refresh.
+  it("clears failed when a later load works", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mockSchedule("fail", day1);
+    const { result } = renderHook(() => useSchedule("http://api", () => {}));
+    await waitFor(() => expect(result.current.failed).toBe(true));
+    await comeBack();
+    await waitFor(() => expect(result.current.schedule).toEqual(day1));
+    expect(result.current.failed).toBe(false);
+  });
+
   it("does not call onNewDay for the first load", async () => {
     mockSchedule(day1);
     const onNewDay = vi.fn();

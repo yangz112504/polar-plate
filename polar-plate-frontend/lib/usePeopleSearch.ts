@@ -9,13 +9,14 @@ export type SearchResult = { people: FoundPerson[] } | { error: string } | null;
 
 /** How long typing must pause before a search is sent. */
 const DEBOUNCE_MS = 200;
-/** What the server accepts: 2-20 username characters. */
-const SEARCHABLE = /^[A-Za-z0-9_-]{2,20}$/;
+/** What the server accepts, in characters. Any character goes: older usernames can hold more than today's rule allows. */
+const MIN_LENGTH = 2;
+export const MAX_SEARCH_LENGTH = 30;
 
 /**
  * Searches users whose name starts with the typed text. Searches are *debounced* (sent after a short pause,
  * not per letter), and an answer for text that has changed since is ignored.
- * @param text The raw text of the search box. Too short or invalid text searches nothing and gives null.
+ * @param text The raw text of the search box. Too short text searches nothing and gives null.
  * @returns The latest result; the previous one stays until the next arrives, so the list doesn't flicker.
  * Side effects: GET /api/users/search.
  */
@@ -25,7 +26,7 @@ export function usePeopleSearch(text: string): SearchResult {
   const query = text.trim();
 
   useEffect(() => {
-    if (!SEARCHABLE.test(query)) {
+    if (query.length < MIN_LENGTH || query.length > MAX_SEARCH_LENGTH) {
       setResult(null);
       return;
     }
@@ -34,7 +35,7 @@ export function usePeopleSearch(text: string): SearchResult {
     const timer = setTimeout(async () => {
       let next: SearchResult;
       try {
-        const res = await authFetch(`${frontEndUrl}/api/users/search?q=${encodeURIComponent(query)}`);
+        const res = await authFetch(`${frontEndUrl}/api/users/search?scope=people&q=${encodeURIComponent(query)}`);
         const body = await res.json();
         next = res.ok ? { people: body.users } : { error: body.message || "The search failed. Please try again." };
       } catch (err) {

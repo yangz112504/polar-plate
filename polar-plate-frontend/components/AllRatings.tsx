@@ -72,7 +72,8 @@ function Tag({ text, filled = false }: { text: string; filled?: boolean }) {
 
 /**
  * Lists everyone's score for today's meal, friends first and then highest first, under a bar chart of how many ratings each star
- * score got. The chart is always shown (all zeros when nobody has rated) and its bars slide to new values.
+ * score got. The chart is all zeros when nobody has rated, and its bars slide to new values. If the list can't be
+ * loaded, an error replaces both, so a failure never looks like "nobody rated this".
  * Loads on mount and whenever its props change.
  */
 function AllRatings({ hall, meal, refreshKey }: AllRatingsProps) {
@@ -81,7 +82,10 @@ function AllRatings({ hall, meal, refreshKey }: AllRatingsProps) {
   // numbers (so they can slide to the new ones) but the list below says "Loading" instead of showing the
   // wrong hall's names. A refresh of the same hall/meal keeps everything on screen: no flicker after submit.
   const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  // The hall/meal whose latest request failed. `ratings` is left alone, so a failed refresh keeps the list.
+  const [failedFor, setFailedFor] = useState<string | null>(null);
   const current = `${hall}/${meal}`;
+  const failed = failedFor === current && loadedFor !== current;
   const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
 
   useEffect(() => {
@@ -89,19 +93,17 @@ function AllRatings({ hall, meal, refreshKey }: AllRatingsProps) {
     let cancelled = false;
     const key = `${hall}/${meal}`;
     const fetchRatings = async () => {
-      let next: RatingRow[] = [];
+      setFailedFor(null);
       try {
         const res = await authFetch(`${frontEndUrl}/api/ratings/${encodeURIComponent(hall)}/${encodeURIComponent(meal)}/all`);
         const data = await res.json();
-        if (res.ok) next = data.ratings || [];
-        else console.error(data.message);
-      } catch (err) {
-        console.error("Error fetching all ratings:", err);
-      }
-      // On failure `next` stays empty, so a failed request can't leave the previous hall's ratings on screen.
-      if (!cancelled) {
-        setRatings(next);
+        if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+        if (cancelled) return;
+        setRatings(data.ratings || []);
         setLoadedFor(key);
+      } catch (err) {
+        console.error("Error fetching all ratings:", err instanceof Error ? err.message : err);
+        if (!cancelled) setFailedFor(key);
       }
     };
 
@@ -114,7 +116,7 @@ function AllRatings({ hall, meal, refreshKey }: AllRatingsProps) {
   return (
     <section className="min-h-full rounded-md border border-line bg-cream-light p-3">
       <h2 className="mb-2 border-b border-line pb-1 text-xl font-semibold text-brick">All ratings</h2>
-      <div className="mb-2 space-y-1.5 border-b border-line pb-3">
+      {!failed && <div className="mb-2 space-y-1.5 border-b border-line pb-3">
         {breakdown(ratings).map(({ stars, count }) => (
           <div key={stars} data-testid="breakdown-row" className="flex items-center gap-2.5 text-[13px] text-ink-soft">
             <span className="w-5 text-right">{stars}★</span>
@@ -130,8 +132,10 @@ function AllRatings({ hall, meal, refreshKey }: AllRatingsProps) {
             <span className="w-6">{count}</span>
           </div>
         ))}
-      </div>
-      {loadedFor !== current ? (
+      </div>}
+      {failed ? (
+        <p className="py-2 text-center text-ink-soft">Couldn&apos;t load the ratings list.</p>
+      ) : loadedFor !== current ? (
         <p className="py-2 text-center text-ink-soft">Loading ratings...</p>
       ) : ratings.length === 0 ? (
         <p className="py-2 text-center text-ink-soft">No ratings yet.</p>

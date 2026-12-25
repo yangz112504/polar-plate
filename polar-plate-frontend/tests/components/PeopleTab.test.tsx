@@ -128,15 +128,23 @@ describe("People tab: searching", () => {
     rows.forEach((row) => expect(within(row).queryByRole("button")).not.toBeInTheDocument());
   });
 
-  it("does not search for one letter or for characters a username can't have, and says what is needed", async () => {
+  it("does not search for one letter, and says what is needed", async () => {
     const searches = mockApi();
     const box = await openPeople();
     expect(screen.getByRole("status")).toHaveTextContent("Type at least 2 letters.");
     await userEvent.type(box, "b");
     await pause();
-    await userEvent.type(box, "e!");
-    await pause();
     expect(searches).toEqual([]);
+  });
+
+  // From /code-review: older accounts may have names that today's rule forbids.
+  it("finds older usernames with other characters, up to 30 long", async () => {
+    const searches = mockApi(() => json({ users: [person("john.smith")] }));
+    const box = await openPeople();
+    await userEvent.type(box, "john.s");
+    expect(await screen.findByRole("link", { name: /john\.smith/ })).toBeInTheDocument();
+    expect(new URL(searches[0], "http://x").searchParams.get("scope")).toBe("people");
+    expect(box).toHaveAttribute("maxlength", "30");
   });
 
   it("says when nobody matches, and forgets it when the box is cleared", async () => {

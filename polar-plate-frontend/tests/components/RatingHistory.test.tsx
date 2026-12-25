@@ -565,6 +565,43 @@ describe("RatingHistory: sorting and paging", () => {
     expect(screen.getByRole("button", { name: /next/i })).toBeDisabled();
   });
 
+  // From /code-review: page 1 used to stay on screen labeled "Page 2", with no error.
+  it("a page that fails to load shows an error instead of the old rows, and can be tried again", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const many = Array.from({ length: PAGE_SIZE + 1 }, (_, i) =>
+      entry("Thorne", "Lunch", `2026-10-${String(i + 1).padStart(2, "0")}`, 3));
+    fakeServer(many);
+    const working = fetch;
+    const user = userEvent.setup();
+    render(<RatingHistory />);
+    await screen.findAllByRole("listitem");
+    vi.stubGlobal("fetch", async () => { throw new Error("offline"); });
+    await user.click(screen.getByRole("button", { name: /next/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not load/i);
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    vi.stubGlobal("fetch", working);
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("a sort that fails to load shows the error too, and picking the old sort brings the rows back", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    fakeServer([t, m]);
+    const working = fetch;
+    const user = userEvent.setup();
+    render(<RatingHistory />);
+    await screen.findAllByRole("listitem");
+    vi.stubGlobal("fetch", async () => { throw new Error("offline"); });
+    await user.selectOptions(screen.getByLabelText(/sort by/i), "highest");
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(screen.queryAllByRole("listitem")).toHaveLength(0);
+    vi.stubGlobal("fetch", working);
+    await user.selectOptions(screen.getByLabelText(/sort by/i), "newest");
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    expect(rows()).toHaveLength(2);
+  });
+
   it("hides the page controls when everything fits on one page", async () => {
     fakeServer([t]);
     render(<RatingHistory />);

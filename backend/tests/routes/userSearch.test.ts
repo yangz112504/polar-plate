@@ -67,6 +67,21 @@ describe("GET /api/users/search", () => {
     expect(await names("jo")).toEqual(["john"]);
   });
 
+  // From /code-review: these accounts can't be tagged, but they can be added as friends.
+  it("scope=people finds those older usernames too", async () => {
+    await addUsers("john.smith", "john smith", `john${"x".repeat(26)}`);
+    const people = async (q: string) =>
+      (await search(q).query({ scope: "people" })).body.users?.map((u: { username: string }) => u.username).sort();
+    expect(await people("john")).toEqual(["john smith", "john.smith", `john${"x".repeat(26)}`]);
+    expect(await people("john.s")).toEqual(["john.smith"]);
+    expect(await people(`john${"x".repeat(26)}`)).toHaveLength(1); // 30 characters
+  });
+
+  it.each([["1 character", "j"], ["31 characters", "j".repeat(31)], ["a null character", "jo\u0000"]])(
+    "scope=people rejects %s with 400", async (_label, q) => {
+      expect((await search(q).query({ scope: "people" })).status).toBe(400);
+    });
+
   it("answers with an empty list when nobody matches", async () => {
     expect((await search("zz")).body).toEqual({ users: [] });
   });

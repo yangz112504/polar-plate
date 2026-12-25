@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   router.back.mockClear();
   router.push.mockClear();
 });
@@ -32,4 +33,22 @@ it("goes to the menu, or to the given page, when there is no previous page", asy
   await userEvent.click(screen.getByRole("button", { name: "Back" }));
   expect(router.push).toHaveBeenLastCalledWith("/profile/messages");
   expect(router.back).not.toHaveBeenCalled();
+});
+
+// From /code-review: history.length also counts pages AHEAD, so after going back to a tab's first page it is
+// still above 1 and the button did nothing.
+it("goes to the menu on a tab's first page, even when there are pages ahead", async () => {
+  vi.spyOn(window.history, "length", "get").mockReturnValue(2);
+  vi.stubGlobal("navigation", { canGoBack: false });
+  render(<BackButton />);
+  await userEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(router.push).toHaveBeenCalledWith("/dashboard");
+  expect(router.back).not.toHaveBeenCalled();
+});
+
+it("goes back when the browser says there is a page behind", async () => {
+  vi.stubGlobal("navigation", { canGoBack: true });
+  render(<BackButton />);
+  await userEvent.click(screen.getByRole("button", { name: "Back" }));
+  expect(router.back).toHaveBeenCalledTimes(1);
 });

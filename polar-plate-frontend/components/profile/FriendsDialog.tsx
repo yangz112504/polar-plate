@@ -76,7 +76,7 @@ function FriendListBody({ friends, onUnfriended }: FriendListBodyProps) {
               {f.username}
             </Link>
             {/* Everyone here is a friend, so the only change this button can report is "no longer one". */}
-            {onUnfriended && <FriendButton person={f} relation="friends" onChanged={() => onUnfriended(f)} />}
+            {onUnfriended && <FriendButton person={f} relation="friends" onChanged={() => onUnfriended(f)} inlineErrors />}
           </li>
         ))}
       </ul>

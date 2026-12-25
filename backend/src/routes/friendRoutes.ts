@@ -1,5 +1,6 @@
 import { Router, type RequestHandler } from "express";
 import { rateLimit } from "express-rate-limit";
+import { z } from "zod";
 import type { FriendRepository } from "../friends/friendRepository";
 import { callerId } from "./authMiddleware";
 import { INVALID_USER_ID, userIdParam } from "./userIdParam";
@@ -7,6 +8,8 @@ import { INVALID_USER_ID, userIdParam } from "./userIdParam";
 /** Friend requests allowed per user in one window: plenty for real use, slow for spam. */
 const REQUEST_LIMIT = 20;
 const REQUEST_WINDOW_MS = 60 * 60 * 1000;
+/** What the pressed button was about, so an outdated page can't remove something else. */
+const removeQuery = z.object({ expect: z.enum(["outgoing", "incoming", "friends"]).optional() });
 
 /**
  * Builds the friend routes (Step 11): list, count of waiting requests, send, accept, remove. Every route
@@ -73,15 +76,28 @@ export function createFriendRoutes(deps: { friends: FriendRepository; requireAut
     res.json({ userId, relation: "friends" });
   });
 
-  // Cancel, decline or unfriend. Fine if there was nothing.
+  // Cancel, decline or unfriend. Fine if there was nothing. With ?expect=, something else than expected is
+  // kept and answered with 409 and the current relation (e.g. they accepted just before you pressed Cancel).
   router.delete("/api/friends/:userId", async (req, res) => {
     const params = userIdParam.safeParse(req.params);
     if (!params.success) {
       res.status(400).json(INVALID_USER_ID);
       return;
     }
-    await deps.friends.remove(callerId(req), params.data.userId);
-    res.json({ userId: params.data.userId, relation: "none" });
+    const query = removeQuery.safeParse(req.query);
+    if (!query.success) {
+      res.status(400).json({ message: "expect must be outgoing, incoming or friends" });
+      return;
+    }
+    const { userId } = params.data;
+    const relation = await deps.friends.remove(callerId(req), userId, query.data.expect);
+    if (relation !== "none") {
+      const message =
+        relation === "friends" ? "You are friends now, so nothing was removed." : "This changed in the meantime, so nothing was removed.";
+      res.status(409).json({ userId, relation, message });
+      return;
+    }
+    res.json({ userId, relation });
   });
 
   return router;

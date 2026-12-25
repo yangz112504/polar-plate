@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import AllRatings from "@/components/AllRatings";
 
@@ -55,8 +55,26 @@ describe("AllRatings", () => {
     const { rerender } = render(<AllRatings hall="Thorne" meal="Lunch" refreshKey={0} />);
     await screen.findByText("bo");
     rerender(<AllRatings hall="Moulton" meal="Lunch" refreshKey={0} />);
-    expect(await screen.findByText("No ratings yet.")).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't load the ratings list.")).toBeInTheDocument();
+    // Not "nobody rated this", in words or as a chart full of zeros (from /code-review).
+    expect(screen.queryByText("No ratings yet.")).not.toBeInTheDocument();
+    expect(screen.queryAllByTestId("breakdown-row")).toHaveLength(0);
     expect(screen.queryByText("bo")).not.toBeInTheDocument();
+  });
+
+  // From /code-review: the refresh after submitting used to wipe the list when it failed.
+  it("keeps the list when only a refresh of the same meal fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mockApi();
+    const { rerender } = render(<AllRatings hall="Thorne" meal="Lunch" refreshKey={0} />);
+    await screen.findByText("bo");
+    const failing = vi.fn(async () => ({ ok: false, status: 500, json: async () => ({ message: "boom" }) }));
+    vi.stubGlobal("fetch", failing);
+    rerender(<AllRatings hall="Thorne" meal="Lunch" refreshKey={1} />);
+    await waitFor(() => expect(console.error).toHaveBeenCalled());
+    expect(failing).toHaveBeenCalledTimes(1);
+    expect(screen.getByText("bo")).toBeInTheDocument();
+    expect(screen.queryByText("No ratings yet.")).not.toBeInTheDocument();
   });
 
   it("puts the meal name in the URL encoded", async () => {
@@ -77,8 +95,7 @@ describe("AllRatings", () => {
 
   // Step 6.5 (SystemDesign.md #35): the breakdown always stays up, all zeros, with "No ratings yet." under it.
   it("keeps an all-zero breakdown when nobody has rated yet", async () => {
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    mockApi();
+    vi.stubGlobal("fetch", async () => ({ ok: true, status: 200, json: async () => ({ ratings: [] }) }));
     render(<AllRatings hall="Nowhere" meal="Lunch" refreshKey={0} />);
     await screen.findByText("No ratings yet.");
     const rows = screen.getAllByTestId("breakdown-row");
