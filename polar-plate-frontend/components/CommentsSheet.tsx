@@ -59,8 +59,9 @@ function CommentsSheet({ count, children }: CommentsSheetProps) {
           // Phone: pinned to the bottom edge, full width, 85% of the dynamic viewport (dvh follows the mobile URL bar).
           // Desktop (lg+): pinned to the right edge, full height, 440px wide, rounded on the left (top-left comes from
           // rounded-t-2xl; corners are set one by one so two radius classes never fight over the same corner).
+          // The env() side padding keeps the text clear of the notch when a phone is on its side.
           className="fixed inset-x-0 bottom-0 top-auto m-0 flex h-[85dvh] max-h-[85dvh] w-full max-w-none flex-col overflow-hidden
-                     rounded-t-2xl bg-cream-light p-0 text-ink shadow-[0_-8px_24px_rgba(35,31,32,0.25)] backdrop:bg-ink/50
+                     rounded-t-2xl bg-cream-light p-0 pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] text-ink shadow-[0_-8px_24px_rgba(35,31,32,0.25)] backdrop:bg-ink/50
                      lg:inset-y-0 lg:left-auto lg:right-0 lg:h-dvh lg:max-h-dvh lg:w-[440px] lg:rounded-tr-none lg:rounded-bl-2xl
                      lg:shadow-[-8px_0_24px_rgba(35,31,32,0.25)]"
         >

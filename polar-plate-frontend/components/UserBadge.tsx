@@ -1,8 +1,12 @@
+import { Star } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
+import InstallStepsDialog from "@/components/InstallStepsDialog";
+import { useInstall } from "@/components/InstallProvider";
 import { avatarColors, avatarLetter } from "@/lib/avatar";
 import { authFetch } from "@/lib/authFetch";
+import { isInstalledApp, phoneKind } from "@/lib/device";
 import { useBadgeCount } from "@/lib/useBadgeCount";
 
 interface UserBadgeProps {
@@ -23,7 +27,7 @@ function CountPill({ count }: { count: number }) {
 
 /**
  * The account button in the header: a colored circle with the user's first letter that opens a small
- * menu (full username, Profile, Notifications, History, Log out). A dot on the circle means something is waiting: unread replies and tags, or friend requests. This is the "disclosure" pattern: a button with
+ * menu (full username, Profile, Notifications, History, on phones "Add to Home Screen", Log out). A dot on the circle means something is waiting: unread replies and tags, or friend requests. This is the "disclosure" pattern: a button with
  * `aria-expanded` that shows or hides a panel, simpler and more robust than a full ARIA menu.
  * The menu closes on Escape (focus goes back to the button), on a click outside, when keyboard focus
  * moves out of it, when a link in it is clicked, and when the route changes. Loads the user from GET /api/users/me with the saved
@@ -33,6 +37,8 @@ function CountPill({ count }: { count: number }) {
 function UserBadge({ onLogout, refreshKey = 0 }: UserBadgeProps) {
   const [user, setUser] = useState<{ id: string; username: string } | null>(null);
   const [open, setOpen] = useState(false);
+  const [showSteps, setShowSteps] = useState(false);
+  const { installed, openPrompt } = useInstall();
   const wrapperRef = useRef<HTMLSpanElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
@@ -88,6 +94,22 @@ function UserBadge({ onLogout, refreshKey = 0 }: UserBadgeProps) {
       document.removeEventListener("pointerdown", onPointerDown);
     };
   }, [open]);
+
+  // Only looked up once something was opened: the server renders this component too, and has no phone to ask about.
+  const phone = open || showSteps ? phoneKind() : null;
+  const canInstall = phone !== null && !installed && !isInstalledApp();
+
+  /** Opens the phone's own install prompt, or the written steps when the browser has none or refuses. */
+  const addToHomeScreen = async () => {
+    setOpen(false);
+    if (!(await openPrompt())) setShowSteps(true);
+  };
+
+  /** Closes the steps and puts keyboard focus back on the account button, since the menu item is gone by then. */
+  const closeSteps = () => {
+    setShowSteps(false);
+    triggerRef.current?.focus();
+  };
 
   const { bg, fg } = avatarColors(user?.id ?? "");
   const itemClass =
@@ -160,11 +182,19 @@ function UserBadge({ onLogout, refreshKey = 0 }: UserBadgeProps) {
           <Link href="/profile/history" onClick={() => setOpen(false)} className={itemClass}>
             History
           </Link>
+          {canInstall && (
+            <button type="button" onClick={addToHomeScreen} className={`${itemClass} my-1 justify-between bg-panel/60`}>
+              <span className="font-semibold text-brick">Add to Home Screen</span>
+              {/* Decoration. motion-safe: it stays still for people who turned animations off. */}
+              <Star aria-hidden="true" className="h-[18px] w-[18px] fill-gold text-gold motion-safe:animate-pulse" />
+            </button>
+          )}
           <button type="button" onClick={onLogout} className={itemClass}>
             Log out
           </button>
         </div>
       )}
+      {showSteps && phone && <InstallStepsDialog phone={phone} onClose={closeSteps} />}
     </span>
   );
 }

@@ -346,8 +346,8 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
           <AllRatings key={schedule.date} hall={hall} meal={meal} refreshKey={refreshKey} />
         </div>
 
-        {/* Fixed: your rating */}
-        <footer className="bg-panel px-5 pb-[18px] pt-3.5 shadow-[0_-6px_12px_-8px_rgba(35,31,32,0.35)]
+        {/* Fixed: your rating. The bottom padding grows where the iPhone's home bar would cover it. */}
+        <footer className="bg-panel px-5 pb-[max(18px,env(safe-area-inset-bottom))] pt-3.5 shadow-[0_-6px_12px_-8px_rgba(35,31,32,0.35)]
                            row-start-4 lg:col-start-2 lg:mb-6 lg:mt-4 lg:rounded-2xl lg:p-4 lg:shadow-none">
           <StarRating activeTab={hall} meal={meal} day={day} onSubmitSuccess={handleSubmitSuccess} />
         </footer>
