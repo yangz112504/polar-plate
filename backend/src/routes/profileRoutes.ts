@@ -36,18 +36,20 @@ export function createProfileRoutes(deps: {
       return;
     }
     const { userId } = params.data;
-    // Independent lookups, sent together so the wait is one round trip instead of four.
-    const [user, friendCount, ratingCount, relation] = await Promise.all([
+    // Independent lookups, sent together so the wait is one round trip instead of five. That includes the private
+    // rated days: they are fetched before we know the relation, and only used below if it allows it.
+    const [user, friendCount, ratingCount, relation, ratedDays] = await Promise.all([
       deps.users.findSessionUserById(userId),
       deps.friends.friendCount(userId),
       deps.ratings.countUserRatings(userId),
       relationOf(deps.friends, callerId(req), userId),
+      deps.ratings.listRatedDays(userId),
     ]);
     if (!user) {
       res.status(404).json({ message: "User not found" });
       return;
     }
-    const streak = maySeeAll(relation) ? computeStreak(await deps.ratings.listRatedDays(userId), dayKey(deps.now())) : null;
+    const streak = maySeeAll(relation) ? computeStreak(ratedDays, dayKey(deps.now())) : null;
     // Fields are picked one by one, so the email in `user` can never slip into the answer.
     res.json({ user: { id: user.id, username: user.username, bio: user.bio }, friendCount, ratingCount, relation, streak });
   });
@@ -65,11 +67,16 @@ export function createProfileRoutes(deps: {
       return;
     }
     const { userId } = params.data;
-    if (!maySeeAll(await relationOf(deps.friends, callerId(req), userId))) {
+    // Looked up together to save a round trip. The history is private: nothing of it may be sent before this check.
+    const [relation, history] = await Promise.all([
+      relationOf(deps.friends, callerId(req), userId),
+      deps.ratings.listUserHistory(userId, query.data),
+    ]);
+    if (!maySeeAll(relation)) {
       res.status(404).json(FRIENDS_ONLY);
       return;
     }
-    res.json(await deps.ratings.listUserHistory(userId, query.data));
+    res.json(history);
   });
 
   // A friend's friends. Only accepted ones: open requests are nobody else's business.
@@ -80,11 +87,12 @@ export function createProfileRoutes(deps: {
       return;
     }
     const { userId } = params.data;
-    if (!maySeeAll(await relationOf(deps.friends, callerId(req), userId))) {
+    // Looked up together to save a round trip, like the history above: send nothing before the check.
+    const [relation, { friends }] = await Promise.all([relationOf(deps.friends, callerId(req), userId), deps.friends.listFor(userId)]);
+    if (!maySeeAll(relation)) {
       res.status(404).json(FRIENDS_ONLY);
       return;
     }
-    const { friends } = await deps.friends.listFor(userId);
     res.json({ friends });
   });
 

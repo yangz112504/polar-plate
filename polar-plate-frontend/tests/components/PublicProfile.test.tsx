@@ -4,7 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PublicProfile from "@/components/profile/PublicProfile";
 
 // Step 11, slice 3, with the Instagram-style header of Step 12: the profile page /people/<id>. The server decides what a viewer may
-// see; these tests check that the page shows it, and never asks for private data it would be refused.
+// see; these tests check that the page shows it. Since Step 17 the page asks for the history at the same time as the profile, so a stranger's
+// request is refused (404), which is normal and not an error.
 vi.mock("react-toastify", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 type Relation = "self" | "none" | "outgoing" | "incoming" | "friends";
@@ -35,7 +36,7 @@ function mockApi(opts: { profiles: Record<string, object>; entries?: object[]; p
     calls.push(`${method} ${u.pathname.replace(/^.*(?=\/api\/)/, "")}`);
     const answer = (body: object, status = 200) => ({ ok: status < 400, status, json: async () => body });
     if (method !== "GET") {
-      const relation = method === "DELETE" ? "none" : "outgoing";
+      const relation = method === "DELETE" ? "none" : u.pathname.endsWith("/accept") ? "friends" : "outgoing";
       profiles["u-ann"] = profile(relation); // what the next GET will say
       return answer({ userId: "u-ann", relation });
     }
@@ -45,6 +46,9 @@ function mockApi(opts: { profiles: Record<string, object>; entries?: object[]; p
       return profiles[id] ? answer(profiles[id]) : answer({ message: "User not found" }, 404);
     }
     if (part === "history") {
+      // Like the real server: only for friends and the owner.
+      const relation = (profiles[id] as { relation?: Relation } | undefined)?.relation;
+      if (relation !== "friends" && relation !== "self") return answer({ message: "Only friends can see this" }, 404);
       const offset = Number(u.searchParams.get("offset") ?? 0);
       return answer({ entries: entries.slice(offset, offset + Number(u.searchParams.get("limit"))), total: entries.length });
     }
@@ -126,7 +130,7 @@ describe("PublicProfile: the header", () => {
 });
 
 describe("PublicProfile: someone who is not a friend", () => {
-  it("shows the card and a way to add them, explains the rest, and requests nothing private", async () => {
+  it("shows the card and a way to add them, and explains the rest", async () => {
     const calls = mockApi({ profiles: { "u-ann": profile("none") } });
     render(<PublicProfile userId="u-ann" />);
     expect(await screen.findByRole("heading", { name: "ann" })).toBeInTheDocument();
@@ -134,7 +138,25 @@ describe("PublicProfile: someone who is not a friend", () => {
     expect(screen.getByRole("button", { name: "Add ann as a friend" })).toBeInTheDocument();
     expect(screen.getByText("Only friends can see more")).toBeInTheDocument();
     expect(screen.queryByRole("tab")).not.toBeInTheDocument();
-    expect(calls).toEqual(["GET /api/users/u-ann/profile"]);
+    expect([...calls].sort()).toEqual(["GET /api/users/u-ann/history", "GET /api/users/u-ann/profile"]);
+  });
+
+  it("treats the refused history as normal: no error on the page or in the console", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const calls = mockApi({ profiles: { "u-ann": profile("none") } });
+    render(<PublicProfile userId="u-ann" />);
+    await screen.findByText("Only friends can see more");
+    await waitFor(() => expect(calls).toContain("GET /api/users/u-ann/history"));
+    expect(screen.queryByText(/couldn't load/i)).not.toBeInTheDocument();
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it("loads the history again after you accept their request", async () => {
+    mockApi({ profiles: { "u-ann": profile("incoming") }, entries: [entry("one")] });
+    render(<PublicProfile userId="u-ann" />);
+    await userEvent.click(await screen.findByRole("button", { name: "Accept ann" }));
+    expect(await screen.findByText("Dish one")).toBeInTheDocument();
+    expect(screen.queryByText(/couldn't load/i)).not.toBeInTheDocument();
   });
 
   it("offers Accept and Decline when they asked you", async () => {
@@ -275,6 +297,49 @@ describe("PublicProfile: a friend", () => {
     expect(await screen.findByText("Only friends can see more")).toBeInTheDocument();
     expect(screen.queryByText("Dish one")).not.toBeInTheDocument();
     expect(await numbers()).toEqual(["68 ratings", "2 friends"]); // the streak is private too
+  });
+});
+
+// Step 17 (SystemDesign.md #52).
+describe("PublicProfile: loading profile and history at the same time", () => {
+  /** Fake server that holds back the answers until the test releases them, to control which one arrives first. */
+  function mockSlowApi(relation: Relation) {
+    const calls: string[] = [];
+    const release: Record<string, () => void> = {};
+    vi.stubGlobal("fetch", (url: string) => {
+      const part = /(\w+)(\?.*)?$/.exec(url)![1];
+      calls.push(part);
+      const body = part === "profile" ? profile(relation) : { entries: [entry("one")], total: 1 };
+      return new Promise((resolve) => (release[part] = () => resolve({ ok: true, status: 200, json: async () => body })));
+    });
+    return { calls, release };
+  }
+
+  it("asks for the history without waiting for the profile", async () => {
+    const { calls } = mockSlowApi("friends");
+    render(<PublicProfile userId="u-ann" />);
+    await waitFor(() => expect([...calls].sort()).toEqual(["history", "profile"]));
+  });
+
+  it.each([["profile", "history"], ["history", "profile"]])("shows both when the %s arrives first", async (first, second) => {
+    const { calls, release } = mockSlowApi("friends");
+    render(<PublicProfile userId="u-ann" />);
+    await waitFor(() => expect(calls).toHaveLength(2));
+    release[first]();
+    release[second]();
+    expect(await screen.findByText("Dish one")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "ann" })).toBeInTheDocument();
+  });
+
+  // E.g. they unfriended you between the two answers: what the profile says decides.
+  it("doesn't show a history that arrived if the profile says you are not friends", async () => {
+    const { calls, release } = mockSlowApi("none");
+    render(<PublicProfile userId="u-ann" />);
+    await waitFor(() => expect(calls).toHaveLength(2));
+    release.history();
+    release.profile();
+    expect(await screen.findByText("Only friends can see more")).toBeInTheDocument();
+    expect(screen.queryByText("Dish one")).not.toBeInTheDocument();
   });
 });
 

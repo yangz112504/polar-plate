@@ -45,19 +45,23 @@ function toRatingComment(row: RawRow): RatingComment {
 
 /**
  * Builds the data-access object for comments on ratings (Step 14, SystemDesign.md #46). It does NOT check who
- * is asking: the routes do that first, with `maySeeAll`. The two `find` functions give them what they need for it.
+ * is asking, except in `findRatingAccess`, which is how the routes find out. They must not send or change anything before that.
  * @param db Drizzle handle (injected).
  */
 export function createRatingCommentRepository(db: Db) {
   return {
     /**
-     * Finds whose rating this is.
+     * Finds whose rating this is and whether the viewer may read and write its comments (the owner and their
+     * accepted friends may). One query, because the friendship check needs the owner (SystemDesign.md #52).
      * @param ratingId The rating.
-     * @returns The owner's user id, or null if the rating doesn't exist.
+     * @param viewerId The caller.
+     * @returns The owner's user id and the decision, or null if the rating doesn't exist.
      */
-    async findRatingOwner(ratingId: string): Promise<string | null> {
-      const rows = await db.execute<{ user_id: string }>(sql`SELECT user_id FROM ratings WHERE id = ${ratingId}::uuid`);
-      return rows[0]?.user_id ?? null;
+    async findRatingAccess(ratingId: string, viewerId: string): Promise<{ ownerId: string; allowed: boolean } | null> {
+      const rows = await db.execute<{ owner_id: string; allowed: boolean }>(sql`
+        SELECT r.user_id AS owner_id, ${mayReadRating(sql`${viewerId}::uuid`)} AS allowed
+        FROM ratings r WHERE r.id = ${ratingId}::uuid`);
+      return rows[0] ? { ownerId: rows[0].owner_id, allowed: rows[0].allowed } : null;
     },
 
     /**
@@ -101,18 +105,19 @@ export function createRatingCommentRepository(db: Db) {
     },
 
     /**
-     * Lists everyone who may read the comments on a user's ratings: that user and their accepted friends. Only
+     * Lists everyone who may read the comments on a rating: its owner and their accepted friends. Only
      * these people can be tagged. Must agree with `maySeeAll` in friends/access.ts.
-     * @param ownerId The ratings' owner.
-     * @returns Ids and usernames, A-Z.
+     * @param ratingId The rating. The owner is looked up in the same query, so this needn't wait for `findRatingAccess`.
+     * @returns Ids and usernames, A-Z; empty if the rating doesn't exist.
      */
-    async listReaders(ownerId: string): Promise<{ id: string; username: string }[]> {
+    async listReaders(ratingId: string): Promise<{ id: string; username: string }[]> {
       const rows = await db.execute<{ id: string; username: string }>(sql`
+        WITH owner AS (SELECT user_id AS id FROM ratings WHERE id = ${ratingId}::uuid)
         SELECT id, username FROM users
-        WHERE id = ${ownerId}::uuid OR id IN (
-          SELECT CASE WHEN user_low = ${ownerId}::uuid THEN user_high ELSE user_low END
-          FROM friendships
-          WHERE (user_low = ${ownerId}::uuid OR user_high = ${ownerId}::uuid) AND status = 'accepted')
+        WHERE id = (SELECT id FROM owner) OR id IN (
+          SELECT CASE WHEN f.user_low = o.id THEN f.user_high ELSE f.user_low END
+          FROM friendships f JOIN owner o ON o.id IN (f.user_low, f.user_high)
+          WHERE f.status = 'accepted')
         ORDER BY lower(username), username`);
       return rows.map(({ id, username }) => ({ id, username }));
     },

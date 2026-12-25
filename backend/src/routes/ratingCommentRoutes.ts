@@ -42,7 +42,7 @@ function toJson(comment: RatingComment, viewerId: string, ownerId: string, repli
  * person's friends may read or write them. The server checks the friendship on every request, so unfriending
  * takes effect at once. Refusals are 404, never 403 (see `FRIENDS_ONLY`).
  * @param deps.ratingComments Repository of these comments.
- * @param deps.friends Friend repository, for the friendship check.
+ * @param deps.friends Friend repository, for the friendship check when deleting.
  * @param deps.requireAuth Middleware that rejects requests without a valid token.
  */
 export function createRatingCommentRoutes(deps: {
@@ -53,9 +53,6 @@ export function createRatingCommentRoutes(deps: {
   const router = Router();
   router.use("/api/rating-comments", deps.requireAuth);
 
-  /** True if the viewer is the owner or their friend. */
-  const mayAccess = async (viewer: string, owner: string) => maySeeAll(await relationOf(deps.friends, viewer, owner));
-
   // The comments on one rating with their replies, oldest first, and `people`: who can read them and so be tagged.
   router.get("/api/rating-comments/:ratingId", async (req, res) => {
     const params = ratingIdParam.safeParse(req.params);
@@ -65,13 +62,18 @@ export function createRatingCommentRoutes(deps: {
     }
     const { ratingId } = params.data;
     const me = callerId(req);
-    const owner = await deps.ratingComments.findRatingOwner(ratingId);
-    if (!owner || !(await mayAccess(me, owner))) {
+    // Sent together so the wait is one round trip instead of three. The comments and names are private: nothing of
+    // them may be sent before the check below.
+    const [access, threads, readers] = await Promise.all([
+      deps.ratingComments.findRatingAccess(ratingId, me),
+      deps.ratingComments.list(ratingId),
+      deps.ratingComments.listReaders(ratingId),
+    ]);
+    if (!access?.allowed) {
       res.status(404).json(FRIENDS_ONLY);
       return;
     }
-    // Independent queries, sent together so the wait is one round trip instead of two.
-    const [threads, readers] = await Promise.all([deps.ratingComments.list(ratingId), deps.ratingComments.listReaders(owner)]);
+    const owner = access.ownerId;
     res.json({
       comments: threads.map((t) => toJson(t, me, owner, t.replies.map((r) => toJson(r, me, owner)))),
       people: readers.map((p) => ({ id: p.id, username: p.username, isMe: p.id === me })),
@@ -91,8 +93,8 @@ export function createRatingCommentRoutes(deps: {
       return;
     }
     const me = callerId(req);
-    const owner = await deps.ratingComments.findRatingOwner(ratingId);
-    if (!owner || !(await mayAccess(me, owner))) {
+    const access = await deps.ratingComments.findRatingAccess(ratingId, me);
+    if (!access?.allowed) {
       res.status(404).json(FRIENDS_ONLY);
       return;
     }
@@ -102,7 +104,7 @@ export function createRatingCommentRoutes(deps: {
       res.status(404).json(parentId ? NOT_FOUND : FRIENDS_ONLY);
       return;
     }
-    res.status(201).json(toJson(created, me, owner));
+    res.status(201).json(toJson(created, me, access.ownerId));
   });
 
   // Delete your own comment, or any comment on your own rating.
@@ -119,7 +121,7 @@ export function createRatingCommentRoutes(deps: {
     const allowed =
       people !== null &&
       (people.authorId === me || people.ratingOwnerId === me) &&
-      (await mayAccess(me, people.ratingOwnerId));
+      maySeeAll(await relationOf(deps.friends, me, people.ratingOwnerId));
     if (!allowed || !(await deps.ratingComments.remove(commentId))) {
       res.status(404).json(NOT_FOUND);
       return;

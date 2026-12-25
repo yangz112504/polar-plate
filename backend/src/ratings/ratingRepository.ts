@@ -2,6 +2,7 @@ import { and, asc, desc, eq, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { favorites, meals, ratings, users, type MenuCategory } from "../db/schema";
 import { isFriendOf } from "../friends/isFriendOf";
+import type { MealRef } from "../meals/mealIdOf";
 
 /** Thrown when a score isn't 0.5–5.0 in 0.5 steps. */
 export class InvalidScoreError extends Error {
@@ -261,16 +262,25 @@ export function createRatingRepository(db: Db) {
       const [{ total }] = await db.select({ total: sql<number>`count(*)::int` }).from(ratings).where(eq(ratings.userId, userId));
       return total;
     },
-    /** @returns The user's score as a number, or null if they haven't rated. */
-    async findUserRating(userId: string, mealId: string): Promise<number | null> {
+    /**
+     * Finds one user's rating of a meal.
+     * @param userId The rater.
+     * @param mealId The meal: its id, or `mealIdOf(...)` to look it up in the same query.
+     * @returns The user's score as a number, or null if they haven't rated (or the meal doesn't exist).
+     */
+    async findUserRating(userId: string, mealId: MealRef): Promise<number | null> {
       const rows = await db
         .select({ score: ratings.score })
         .from(ratings)
         .where(sql`${ratings.userId} = ${userId} AND ${ratings.mealId} = ${mealId}`);
       return rows[0] ? Number(rows[0].score) : null;
     },
-    /** @returns Average (null if unrated) and number of ratings for the meal. */
-    async getMealStats(mealId: string): Promise<{ average: number | null; count: number }> {
+    /**
+     * Computes a meal's average and number of ratings.
+     * @param mealId The meal: its id, or `mealIdOf(...)` to look it up in the same query.
+     * @returns The average (null if unrated) and the count; null and 0 also when the meal doesn't exist.
+     */
+    async getMealStats(mealId: MealRef): Promise<{ average: number | null; count: number }> {
       const [row] = await db
         .select({ average: sql<string | null>`avg(${ratings.score})`, count: sql<number>`count(*)::int` })
         .from(ratings)
@@ -279,13 +289,13 @@ export function createRatingRepository(db: Db) {
     },
     /**
      * Lists everyone's rating for one meal, for the "All ratings" list.
-     * @param mealId The meal.
+     * @param mealId The meal: its id, or `mealIdOf(...)` to look it up in the same query.
      * @param viewerId Who is looking, to mark their friends.
      * @returns Each rating's id, rater id and username, score, and whether the rater is an accepted friend of
      *          the viewer; highest score first.
      */
     async listRatingsForMeal(
-      mealId: string,
+      mealId: MealRef,
       viewerId: string,
     ): Promise<{ id: string; userId: string; username: string; score: number; isFriend: boolean }[]> {
       const rows = await db

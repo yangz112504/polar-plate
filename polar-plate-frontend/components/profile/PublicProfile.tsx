@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import FriendButton, { type Relation } from "@/components/FriendButton";
 import Avatar from "@/components/profile/Avatar";
 import FriendsDialog from "@/components/profile/FriendsDialog";
@@ -14,7 +14,7 @@ import { authFetch } from "@/lib/authFetch";
 import { groupByDay } from "@/lib/groupByDay";
 import type { HistoryEntry } from "@/lib/parseHistory";
 import type { StreakData } from "@/lib/parseStreak";
-import { useUserHistory } from "@/lib/useUserHistory";
+import { useUserHistory, type UserHistory } from "@/lib/useUserHistory";
 
 /** What GET /api/users/:userId/profile returns. The streak is null unless you may see everything. */
 type ProfileData = {
@@ -50,10 +50,11 @@ function ProfileMeal({ entry, inDay = false, ownerName }: { entry: HistoryEntry;
 /**
  * What only friends (and you) see below the header: favorites, then the history. The server lists favorites
  * first, so they arrive with the first ratings and need no request of their own.
+ * @param history The ratings, loaded by `Profile` at the same time as the header.
  * @param ownerName Whose profile it is; missing on your own.
  */
-function PrivatePart({ userId, ownerName }: { userId: string; ownerName?: string }) {
-  const { entries, total, status, hasMore, loadMore } = useUserHistory(userId);
+function PrivatePart({ history, ownerName }: { history: UserHistory; ownerName?: string }) {
+  const { entries, total, status, hasMore, loadMore } = history;
   const favorites = entries.filter((e) => e.isFavorite);
   const others = entries.filter((e) => !e.isFavorite);
 
@@ -218,6 +219,18 @@ function Profile({ userId, onChanged }: PublicProfileProps) {
   const [friendsOpen, setFriendsOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
+  // Asked for at the same time as the profile below, so neither waits for the other. For a stranger the server refuses it.
+  const history = useUserHistory(userId);
+  const { reload: reloadHistory } = history;
+  /** Whether you may see the private part; null until the profile has loaded. */
+  const maySeeAll = data && (data.relation === "self" || data.relation === "friends");
+
+  // If you became friends while the page was open, the history was refused earlier, so ask again.
+  const couldSeeAll = useRef(maySeeAll);
+  useEffect(() => {
+    if (couldSeeAll.current === false && maySeeAll) reloadHistory();
+    couldSeeAll.current = maySeeAll;
+  }, [maySeeAll, reloadHistory]);
 
   useEffect(() => {
     let cancelled = false;
@@ -259,7 +272,6 @@ function Profile({ userId, onChanged }: PublicProfileProps) {
    * from when the page loaded can already be outdated.
    */
   const reloadCounts = () => setReloadKey((k) => k + 1);
-  const maySeeAll = relation === "self" || relation === "friends";
 
   return (
     <>
@@ -271,7 +283,7 @@ function Profile({ userId, onChanged }: PublicProfileProps) {
           onShare={() => setShareOpen(true)}
         />
         {maySeeAll ? (
-          <PrivatePart userId={userId} ownerName={relation === "self" ? undefined : user.username} />
+          <PrivatePart history={history} ownerName={relation === "self" ? undefined : user.username} />
         ) : (
           <div className="rounded-xl border border-line bg-cream-light px-4 py-6 text-center">
             <p className="font-heading text-xl font-semibold">Only friends can see more</p>
@@ -292,11 +304,11 @@ function Profile({ userId, onChanged }: PublicProfileProps) {
 /**
  * The profile page's content (SystemDesign.md #42, #43): photo, name, rating and friend counts, bio and
  * friend button for everyone; streak, favorites, history and friends for friends and yourself. The server enforces
- * who sees what; this only avoids asking for data it would refuse.
+ * who sees what: the page always asks for the history too, to save waiting, and a stranger's request is refused.
  *
  * The `key` makes React build a fresh component for another person, so nothing of the previous one (loaded
  * ratings, open pop-up) can stay on screen.
- * Side effects: GET /api/users/:userId/profile, plus the history when allowed (and friends, once the pop-up opens).
+ * Side effects: GET /api/users/:userId/profile and the history, at the same time (and friends, once the pop-up opens).
  */
 function PublicProfile(props: PublicProfileProps) {
   return <Profile key={props.userId} {...props} />;

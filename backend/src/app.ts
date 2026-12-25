@@ -9,7 +9,6 @@ import type { MenuService } from "./menus/menuService";
 import { createFavoriteRepository } from "./favorites/favoriteRepository";
 import { createFriendRepository } from "./friends/friendRepository";
 import { createMenuRoutes } from "./menus/menuRoutes";
-import { createMealRepository } from "./meals/mealRepository";
 import { createNotificationRepository } from "./notifications/notificationRepository";
 import { createRatingCommentRepository } from "./ratings/ratingCommentRepository";
 import { createRatingRepository } from "./ratings/ratingRepository";
@@ -46,7 +45,6 @@ export type AppDeps = {
  */
 export function createApp(deps: AppDeps): Express {
   const users = createUserRepository(deps.db);
-  const meals = createMealRepository(deps.db);
   const ratings = createRatingRepository(deps.db);
   const ratingComments = createRatingCommentRepository(deps.db);
   const favorites = createFavoriteRepository(deps.db);
@@ -71,9 +69,9 @@ export function createApp(deps: AppDeps): Express {
   });
   app.use(createUserRoutes({ auth, users, requireAuth }));
   app.use(createHistoryRoutes({ ratings, favorites, requireAuth }));
-  app.use(createRatingRoutes({ ratings, meals, requireAuth, now }));
+  app.use(createRatingRoutes({ ratings, requireAuth, now }));
   app.use(createRatingCommentRoutes({ ratingComments, friends, requireAuth }));
-  app.use(createCommentRoutes({ comments, postComment: createPostComment(deps.db), meals, requireAuth, now }));
+  app.use(createCommentRoutes({ comments, postComment: createPostComment(deps.db), requireAuth, now }));
   app.use(createMessageRoutes({ notifications, comments, ratings, requireAuth, now }));
   app.use(createNotificationRoutes({ notifications, requireAuth }));
   app.use(createFriendRoutes({ friends, requireAuth }));

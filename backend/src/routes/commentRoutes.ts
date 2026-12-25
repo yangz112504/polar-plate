@@ -6,8 +6,8 @@ import type { CommentRepository } from "../comments/commentRepository";
 import { MAX_MENTIONS, parseMentions } from "../comments/parseMentions";
 import type { PostComment } from "../comments/postComment";
 import { dayKey } from "../lib/dayKey";
+import { mealIdOf } from "../meals/mealIdOf";
 import { mealKeySchema } from "../meals/mealKeys";
-import type { MealRepository } from "../meals/mealRepository";
 import { getSchedule } from "../menus/schedule";
 import { callerId } from "./authMiddleware";
 import { createCommentLimiter } from "./commentLimiter";
@@ -26,14 +26,12 @@ const NOT_FOUND = { message: "Comment not found" };
  * day is always the server's New York day. Every route requires a login.
  * @param deps.comments Comment repository.
  * @param deps.postComment Saves a comment together with the messages it causes.
- * @param deps.meals Meal repository (to look up today's meal when listing).
  * @param deps.requireAuth Middleware that rejects requests without a valid token.
  * @param deps.now Clock (injected so tests can fix the time).
  */
 export function createCommentRoutes(deps: {
   comments: CommentRepository;
   postComment: PostComment;
-  meals: MealRepository;
   requireAuth: RequestHandler;
   now: () => Date;
 }): Router {
@@ -77,8 +75,7 @@ export function createCommentRoutes(deps: {
     }
     const me = callerId(req);
     // A read never creates a meal row: no row simply means no comments yet.
-    const found = await deps.meals.findMeal(dayKey(deps.now()), params.data.hall, params.data.meal);
-    const rows = found ? await deps.comments.listForMeal(found.id, me) : [];
+    const rows = await deps.comments.listForMeal(mealIdOf(dayKey(deps.now()), params.data.hall, params.data.meal), me);
     res.json({ comments: rows.map((row) => threadJson(row, me)) });
   });
 

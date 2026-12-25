@@ -13,11 +13,14 @@ export type UserHistory = {
   hasMore: boolean;
   /** Fetches the next ratings, or repeats the request that failed. */
   loadMore: () => void;
+  /** Forgets everything and loads the first ratings again, e.g. after becoming friends. */
+  reload: () => void;
 };
 
 /**
  * Loads a user's rating history, newest first with favorites on top, and adds more on demand. The server
- * refuses it unless the user is you or a friend.
+ * refuses it unless the user is you or a friend. The profile page asks before it knows which (SystemDesign.md #52),
+ * so a refusal is expected: `status` becomes "failed", but it is not logged as an error.
  * @param userId Whose history. Must not change while mounted (remount instead), as entries are accumulated.
  * Side effects: GET /api/users/:userId/history.
  */
@@ -35,6 +38,11 @@ export function useUserHistory(userId: string): UserHistory {
       setStatus("loading");
       try {
         const res = await authFetch(`${frontEndUrl}/api/users/${userId}/history?limit=${PAGE_SIZE}&offset=${request.page * PAGE_SIZE}`);
+        // 404 = not a friend, or no such user. 400 = the id in the address isn't a valid one.
+        if (res.status === 404 || res.status === 400) {
+          if (!cancelled) setStatus("failed");
+          return;
+        }
         const body = await res.json();
         if (!res.ok) throw new Error(body.message || `HTTP ${res.status}`);
         const next = parseHistory(body);
@@ -60,5 +68,12 @@ export function useUserHistory(userId: string): UserHistory {
     status,
     hasMore: (request.page + 1) * PAGE_SIZE < total,
     loadMore: () => setRequest((r) => (status === "failed" ? { ...r, attempt: r.attempt + 1 } : { page: r.page + 1, attempt: 0 })),
+    reload: () => {
+      setEntries([]);
+      setTotal(0);
+      setStatus("loading");
+      // A new object, so the effect runs again even if page 0 was the latest request.
+      setRequest({ page: 0, attempt: 0 });
+    },
   };
 }

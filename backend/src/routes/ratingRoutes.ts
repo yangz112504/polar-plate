@@ -1,8 +1,8 @@
 import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import { dayKey } from "../lib/dayKey";
+import { mealIdOf } from "../meals/mealIdOf";
 import { mealKeySchema } from "../meals/mealKeys";
-import type { MealRepository } from "../meals/mealRepository";
 import { getSchedule } from "../menus/schedule";
 import { noteRule } from "../ratings/noteRule";
 import { InvalidScoreError, type RatingRepository } from "../ratings/ratingRepository";
@@ -25,13 +25,11 @@ function formatAverage(average: number | null): string | 0 {
  * Builds the rating routes. A meal is identified by hall + meal name; the day is always
  * the server's current New York day, so each route translates that into a `meals` row.
  * @param deps.ratings Rating repository.
- * @param deps.meals Meal repository.
  * @param deps.requireAuth Middleware that rejects requests without a valid token.
  * @param deps.now Clock (injected so tests can fix the time).
  */
 export function createRatingRoutes(deps: {
   ratings: RatingRepository;
-  meals: MealRepository;
   requireAuth: RequestHandler;
   now: () => Date;
 }): Router {
@@ -124,8 +122,8 @@ export function createRatingRoutes(deps: {
       res.status(400).json({ message: "Valid hall and meal required" });
       return;
     }
-    const found = await deps.meals.findMeal(dayKey(deps.now()), query.data.hall, query.data.meal);
-    const userRating = found ? await deps.ratings.findUserRating((req as AuthedRequest).user.userId, found.id) : null;
+    const today = mealIdOf(dayKey(deps.now()), query.data.hall, query.data.meal);
+    const userRating = await deps.ratings.findUserRating(callerId(req), today);
     res.json({ userRating });
   });
 
@@ -137,9 +135,8 @@ export function createRatingRoutes(deps: {
       res.status(400).json({ message: "Invalid hall or meal" });
       return;
     }
-    const found = await deps.meals.findMeal(dayKey(deps.now()), params.data.hall, params.data.meal);
     const me = callerId(req);
-    const rows = found ? await deps.ratings.listRatingsForMeal(found.id, me) : [];
+    const rows = await deps.ratings.listRatingsForMeal(mealIdOf(dayKey(deps.now()), params.data.hall, params.data.meal), me);
     res.json({
       ratings: rows.map((r) => ({
         _id: r.id,
@@ -159,8 +156,7 @@ export function createRatingRoutes(deps: {
       res.status(400).json({ message: "Invalid hall or meal" });
       return;
     }
-    const found = await deps.meals.findMeal(dayKey(deps.now()), params.data.hall, params.data.meal);
-    const stats = found ? await deps.ratings.getMealStats(found.id) : { average: null, count: 0 };
+    const stats = await deps.ratings.getMealStats(mealIdOf(dayKey(deps.now()), params.data.hall, params.data.meal));
     res.json({ avgRating: formatAverage(stats.average), totalRatings: stats.count });
   });
 

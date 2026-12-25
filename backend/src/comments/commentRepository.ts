@@ -1,5 +1,6 @@
 import { sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db/client";
+import type { MealRef } from "../meals/mealIdOf";
 import { parseMentions } from "./parseMentions";
 
 /** Most top comments returned for one meal (newest first). Pagination can come when a meal gets this many. */
@@ -165,10 +166,10 @@ export function createCommentRepository(db: Db) {
   return {
     /**
      * Lists a meal's newest top comments (at most COMMENT_LIST_LIMIT), newest first, with their replies.
-     * @param mealId The meal whose comments to list.
+     * @param mealId The meal whose comments to list: its id, or `mealIdOf(...)` to look it up in the same query.
      * @param viewerId The caller; decides `myVote`.
      */
-    async listForMeal(mealId: string, viewerId: string): Promise<ThreadRow[]> {
+    async listForMeal(mealId: MealRef, viewerId: string): Promise<ThreadRow[]> {
       return loadThreads(
         sql`SELECT id FROM comments
             WHERE meal_id = ${mealId}::uuid AND parent_id IS NULL
