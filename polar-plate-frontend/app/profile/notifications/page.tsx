@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import FriendRequests from "@/components/profile/FriendRequests";
-import MessageList from "@/components/profile/MessageList";
+import FriendRequests from "@/components/people/FriendRequests";
+import MessageList from "@/components/messages/MessageList";
 import ProfileShell from "@/components/profile/ProfileShell";
-import withAuth from "@/components/withAuth";
+import withAuth from "@/components/shared/withAuth";
 import { authFetch } from "@/lib/authFetch";
 
 /**

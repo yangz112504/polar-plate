@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
-import BackButton from "@/components/BackButton";
-import BrickPattern from "@/components/BrickPattern";
-import PolarBearMark from "@/components/PolarBearMark";
-import UserBadge from "@/components/UserBadge";
+import BackButton from "@/components/shared/BackButton";
+import BrickPattern from "@/components/shared/BrickPattern";
+import PolarBearMark from "@/components/shared/PolarBearMark";
+import UserBadge from "@/components/shared/UserBadge";
 
 interface ProfileShellProps {
   /** The page's main heading. Leave out when the content brings its own, like the username on a profile. */

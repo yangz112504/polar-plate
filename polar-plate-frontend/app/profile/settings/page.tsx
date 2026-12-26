@@ -3,14 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import BackButton from "@/components/BackButton";
-import BrickPattern from "@/components/BrickPattern";
-import PolarBearMark from "@/components/PolarBearMark";
+import BackButton from "@/components/shared/BackButton";
+import BrickPattern from "@/components/shared/BrickPattern";
+import PolarBearMark from "@/components/shared/PolarBearMark";
 import BioForm from "@/components/profile/BioForm";
 import PasswordForm from "@/components/profile/PasswordForm";
 import UsernameForm from "@/components/profile/UsernameForm";
-import UserBadge from "@/components/UserBadge";
-import withAuth from "@/components/withAuth";
+import UserBadge from "@/components/shared/UserBadge";
+import withAuth from "@/components/shared/withAuth";
 import { authFetch } from "@/lib/authFetch";
 
 /** A titled card, styled like the login card (cream-light panel, thin line border). */

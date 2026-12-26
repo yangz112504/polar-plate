@@ -3,13 +3,13 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import BackButton from "@/components/BackButton";
-import BrickPattern from "@/components/BrickPattern";
-import PolarBearMark from "@/components/PolarBearMark";
-import RatingHistory from "@/components/profile/RatingHistory";
-import StreakCard from "@/components/profile/StreakCard";
-import UserBadge from "@/components/UserBadge";
-import withAuth from "@/components/withAuth";
+import BackButton from "@/components/shared/BackButton";
+import BrickPattern from "@/components/shared/BrickPattern";
+import PolarBearMark from "@/components/shared/PolarBearMark";
+import RatingHistory from "@/components/ratings/RatingHistory";
+import StreakCard from "@/components/streaks/StreakCard";
+import UserBadge from "@/components/shared/UserBadge";
+import withAuth from "@/components/shared/withAuth";
 import { authFetch } from "@/lib/authFetch";
 
 /**

@@ -2,13 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import FriendButton, { type Relation } from "@/components/FriendButton";
-import Avatar from "@/components/profile/Avatar";
-import FriendsDialog from "@/components/profile/FriendsDialog";
-import RatedMeal, { formatDay } from "@/components/profile/RatedMeal";
-import RatingActions from "@/components/profile/RatingActions";
-import RatingComments from "@/components/profile/RatingComments";
-import RatingGroup from "@/components/profile/RatingGroup";
+import FriendButton, { type Relation } from "@/components/people/FriendButton";
+import Avatar from "@/components/shared/Avatar";
+import FriendsDialog from "@/components/people/FriendsDialog";
+import RatedMeal, { formatDay } from "@/components/ratings/RatedMeal";
+import RatingActions from "@/components/ratings/RatingActions";
+import RatingComments from "@/components/comments/RatingComments";
+import RatingGroup from "@/components/ratings/RatingGroup";
 import ShareProfileDialog from "@/components/profile/ShareProfileDialog";
 import { authFetch } from "@/lib/authFetch";
 import { groupByDay } from "@/lib/groupByDay";

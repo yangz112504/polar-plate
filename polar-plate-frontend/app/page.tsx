@@ -4,8 +4,8 @@ import React, { useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
-import BrickPattern from '@/components/BrickPattern';
-import PolarBearMark from '@/components/PolarBearMark';
+import BrickPattern from '@/components/shared/BrickPattern';
+import PolarBearMark from '@/components/shared/PolarBearMark';
 
 /** Landing page. A visitor who is already logged in is sent straight to the dashboard. */
 function Home() {

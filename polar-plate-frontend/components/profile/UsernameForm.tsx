@@ -3,7 +3,7 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "react-toastify";
 import { z } from "zod";
-import ConfirmPrompt from "@/components/profile/ConfirmPrompt";
+import ConfirmPrompt from "@/components/shared/ConfirmPrompt";
 import { usernameSchema } from "@/lib/credentialRules";
 import { authFetch } from "@/lib/authFetch";
 

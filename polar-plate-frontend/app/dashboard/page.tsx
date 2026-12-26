@@ -1,9 +1,9 @@
 'use client';
 
 import { useRouter } from "next/navigation";
-import withAuth from "@/components/withAuth";
-import DiningHallMenu from "@/components/DiningHallMenu";
-import UserBadge from "@/components/UserBadge";
+import withAuth from "@/components/shared/withAuth";
+import DiningHallMenu from "@/components/menu/DiningHallMenu";
+import UserBadge from "@/components/shared/UserBadge";
 
 /** The signed-in home: the menu view, with the account menu in the brick header. */
 function DashboardPage() {
