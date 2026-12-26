@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import ExportMeals from "@/components/stats/ExportMeals";
@@ -30,6 +30,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   localStorage.clear();
@@ -74,5 +75,18 @@ describe("ExportMeals", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't export meal data. Try again.");
     expect(saved).toEqual([]);
     expect(exportButton()).toBeEnabled();
+  });
+
+  it("keeps the file available for 30 seconds, because an iPhone asks before downloading, then frees it", async () => {
+    vi.useFakeTimers();
+    mockApi();
+    render(<ExportMeals currentWeek={THIS_WEEK} />);
+    fireEvent.click(exportButton()); // not userEvent: it waits on the timers this test has stopped
+    await vi.advanceTimersByTimeAsync(0);
+    expect(saved).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:meals");
   });
 });

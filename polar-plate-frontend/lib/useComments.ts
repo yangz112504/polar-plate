@@ -246,7 +246,8 @@ export function useCommentActions(hall: string, meal: string, key: string): Comm
  *
  * The list belongs to one (day, hall, meal). It refetches whenever any of them changes: the day matters
  * because at midnight hall and meal can stay the same (Brunch → Brunch) while the meal is a new one.
- * Answers that arrive for a (day, hall, meal) the user has already left are ignored.
+ * Answers that arrive for a (day, hall, meal) the user has already left are ignored. A comment posted while
+ * the list is still loading is kept when the list arrives (SystemDesign.md #58).
  * @param hall Dining hall, e.g. "Thorne".
  * @param meal Meal name, e.g. "Lunch".
  * @param day The server's day (`schedule.date`, e.g. "2026-11-12"); nothing loads until it is known.
@@ -274,7 +275,11 @@ export function useComments(hall: string, meal: string, day: string | undefined)
         if (!cancelled) {
           const loaded: CommentItem[] = Array.isArray(data?.comments) ? data.comments : [];
           // An older server sends no `replies`; treat that as none.
-          setComments(loaded.map((c) => ({ ...c, replies: c.replies ?? [] })));
+          const older = loaded.map((c) => ({ ...c, replies: c.replies ?? [] }));
+          // Merge, don't replace: a comment posted while this was loading is already on screen, but the server
+          // may have read the list before it was saved. It is newer than the whole list, so it stays on top.
+          const loadedIds = new Set(older.map((c) => c.id));
+          setComments((shown) => [...shown.filter((c) => !loadedIds.has(c.id)), ...older]);
         }
       } catch (err) {
         console.error("Error fetching comments:", err instanceof Error ? err.message : err);

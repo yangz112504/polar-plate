@@ -7,6 +7,8 @@ import { formatShortDate } from "./format";
 import { PAPER_CARD } from "./styles";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** How long a downloaded file stays available in the browser before its memory is freed. */
+const FILE_LIFETIME_MS = 40_000;
 
 const ARROW_BUTTON =
   "flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg border-2 border-ink disabled:cursor-default disabled:opacity-40";
@@ -33,8 +35,8 @@ function saveFile(file: Blob, name: string): void {
   link.href = url;
   link.download = name;
   link.click();
-  // Freed a little later: some browsers only start reading the file after the click has returned.
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  // Freed later, not at once: an iPhone first asks whether to download, and may only read the file after the answer.
+  setTimeout(() => URL.revokeObjectURL(url), FILE_LIFETIME_MS);
 }
 
 /**

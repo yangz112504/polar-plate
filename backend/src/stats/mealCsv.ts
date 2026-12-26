@@ -37,8 +37,19 @@ const weekdayFormat = new Intl.DateTimeFormat("en-US", { weekday: "long", timeZo
  * @returns The text to write between two commas.
  */
 function toCell(value: string): string {
-  const text = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  const text = /^[=+\-@\t\r\n]/.test(value) ? `'${value}` : value;
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+}
+
+/**
+ * Puts a comment on one line, so it can't pass for several comments with made-up votes.
+ * @param text The comment body.
+ * @returns The trimmed text, with each line break and the spaces around it turned into one space. Trimmed so that
+ *   `toCell` sees the first real character.
+ */
+function toOneLine(text: string): string {
+  // Besides \r and \n, these are the rarer characters that some programs also show as a new line.
+  return text.replace(/\s*[\r\n\v\f\u0085\u2028\u2029]\s*/g, " ").trim();
 }
 
 /**
@@ -72,7 +83,7 @@ export function toMealCsv(rows: MealReportRow[]): string {
       formatAverage(row.average),
       String(row.count),
       formatAverage(row.averageLastWeek),
-      row.comments.map((c) => `${hideMentions(c.body)} (${c.upvotes} up, ${c.downvotes} down)`).join("\n"),
+      row.comments.map((c) => `${toOneLine(hideMentions(c.body))} (${c.upvotes} up, ${c.downvotes} down)`).join("\n"),
     ];
   });
   return BYTE_ORDER_MARK + [HEADER, ...lines].map((cells) => `${cells.map(toCell).join(",")}\r\n`).join("");

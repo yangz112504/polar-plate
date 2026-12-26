@@ -240,6 +240,42 @@ describe("Comments: the comment box", () => {
 });
 
 // Review finding 2: the list belongs to one hall + meal + server day.
+// SystemDesign.md #58: the loaded list is merged with what was posted meanwhile, it doesn't replace it.
+describe("Comments: posting while the list is still loading", () => {
+  /**
+   * Opens the comments with the list held back, posts "Too salty", then lets the list arrive.
+   * @param loaded The comments in the list that arrives last.
+   */
+  async function postThenLoad(loaded: ApiComment[]) {
+    const list = gate();
+    const created = comment({ id: "new", body: "Too salty", author: { id: ANN_ID, username: "ann" }, isMine: true, upvotes: 0, downvotes: 0 });
+    vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit = {}) => {
+      if (init.method === "POST") return { ok: true, status: 201, json: async () => created };
+      await list.promise;
+      return { ok: true, status: 200, json: async () => ({ comments: loaded }) };
+    }));
+    render(<Harness />);
+    const box = screen.getByRole("textbox", { name: "Write a comment" });
+    await userEvent.type(box, "Too salty");
+    await userEvent.click(screen.getByRole("button", { name: "Post" }));
+    await waitFor(() => expect(box).toHaveValue("")); // the box is cleared once the comment is saved
+    list.release();
+    await screen.findByText("The soup was great");
+  }
+
+  it("keeps the new comment, on top of the older ones, when the list arrives", async () => {
+    await postThenLoad([comment()]); // the server read the list before the comment was saved
+    const newest = screen.getByText("Too salty");
+    const older = screen.getByText("The soup was great");
+    expect(newest.compareDocumentPosition(older) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it("shows the new comment once when the list already contains it", async () => {
+    await postThenLoad([comment({ id: "new", body: "Too salty", isMine: true }), comment()]);
+    expect(screen.getAllByText("Too salty")).toHaveLength(1);
+  });
+});
+
 describe("Comments: a new day", () => {
   it("reloads when the server day changes, even if hall and meal stay the same (e.g. Brunch → Brunch at midnight)", async () => {
     const fn = vi.fn(async () => ({

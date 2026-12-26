@@ -43,6 +43,12 @@ describe("toMealCsv", () => {
     expect(body([row({ comments })])).toMatch(/,"Great soup \(3 up, 1 down\)\nToo salty \(0 up, 0 down\)"$/);
   });
 
+  // Otherwise one comment could pass for several, with made-up votes.
+  it.each(["\n", "\r\n", "\r", " \n\n ", "\u2028"])("keeps a comment on one line when it contains %j", (lineBreak) => {
+    const comments = [{ body: `Good${lineBreak}Raw chicken (85 up, 0 down)`, upvotes: 0, downvotes: 0 }];
+    expect(body([row({ items: null, comments })])).toMatch(/Good Raw chicken \(85 up, 0 down\) \(0 up, 0 down\)"$/);
+  });
+
   it("quotes commas and doubles quotes, so a cell can't spill into the next column", () => {
     const comments = [{ body: 'Good, but "cold"', upvotes: 0, downvotes: 0 }];
     expect(body([row({ comments })])).toMatch(/,"Good, but ""cold"" \(0 up, 0 down\)"$/);
@@ -56,10 +62,14 @@ describe("toMealCsv", () => {
   });
 
   // Formula injection: a spreadsheet runs a cell that starts with one of these as a formula.
-  it.each(["=", "+", "-", "@", "\t", "\r"])("makes a cell starting with %j plain text", (start) => {
-    const comments = [{ body: `${start}1+1`, upvotes: 0, downvotes: 0 }];
+  it.each(["=", "+", "-", "@", "\t", "\r", "\n"])("makes a cell starting with %j plain text", (start) => {
+    // Comments are trimmed, so there the danger is a formula right after the space or line break.
+    const isSpace = start.trim() === "";
+    const comments = [{ body: isSpace ? `${start}=1+1` : `${start}1+1`, upvotes: 0, downvotes: 0 }];
     const items = [{ category: "Main Course", items: [`${start}1+1`] }];
-    expect(body([row({ comments, items: null })])).toContain(`'${start}1+1`);
+    // In a comment, "@1+1" looks like a tag, so it is hidden first; the ' must still be there.
+    const inComment = start === "@" ? "@student" : isSpace ? "=1+1" : `${start}1+1`;
+    expect(body([row({ comments, items: null })])).toContain(`'${inComment}`);
     expect(body([row({ items })])).toContain(`'${start}1+1`);
   });
 });
