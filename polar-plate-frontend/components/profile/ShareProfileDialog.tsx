@@ -1,9 +1,9 @@
 "use client";
 
-import { X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useId, useState } from "react";
 import { useModalDialog } from "@/lib/useModalDialog";
+import DialogHeader from "@/components/shared/DialogHeader";
 
 /**
  * Sent along with the link by "Share". It invites people to add you instead of promising your ratings, because only
@@ -63,20 +63,7 @@ function ShareProfileDialog({ user, onClose }: ShareProfileDialogProps) {
       className="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-2xl bg-cream-light p-0 text-ink
                  shadow-[0_8px_32px_rgba(35,31,32,0.3)] backdrop:bg-ink/50"
     >
-      <div className="flex items-center justify-between border-b border-line py-1 pl-4 pr-2">
-        <h2 id={titleId} className="text-xl font-semibold text-brick">
-          Share profile
-        </h2>
-        <button
-          type="button"
-          aria-label="Close share profile"
-          onClick={onClose}
-          className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink-soft transition-colors
-                     hover:bg-panel focus-visible:outline-2 focus-visible:outline-brick"
-        >
-          <X aria-hidden="true" className="h-5 w-5" />
-        </button>
-      </div>
+      <DialogHeader title="Share profile" titleId={titleId} closeLabel="Close share profile" onClose={onClose} />
       <div className="flex flex-col items-center px-4 pb-2 pt-4 text-center">
         {/* Black on white with an empty edge of 4 squares: scanners need the contrast and the edge. */}
         <QRCodeSVG

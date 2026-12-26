@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Fraunces, Public_Sans } from "next/font/google";
 import { ToastContainer } from "react-toastify";
-import InstallProvider from "@/components/InstallProvider";
+import InstallProvider from "@/components/install/InstallProvider";
 import "react-toastify/dist/ReactToastify.css";
 import "./globals.css";
 

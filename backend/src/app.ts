@@ -12,7 +12,7 @@ import { createMenuRoutes } from "./menus/menuRoutes";
 import { createNotificationRepository } from "./notifications/notificationRepository";
 import { createRatingCommentRepository } from "./ratings/ratingCommentRepository";
 import { createRatingRepository } from "./ratings/ratingRepository";
-import { createRequireAuth } from "./routes/authMiddleware";
+import { createRequireAuth, RENEWED_TOKEN_HEADER } from "./routes/authMiddleware";
 import { createCommentRoutes } from "./routes/commentRoutes";
 import { createFriendRoutes } from "./routes/friendRoutes";
 import { createHistoryRoutes } from "./routes/historyRoutes";
@@ -38,6 +38,16 @@ export type AppDeps = {
 };
 
 /**
+ * Reads the 4xx status of an error that Express raised about an unreadable request (broken JSON, body too large).
+ * @param err Whatever was thrown.
+ * @returns The status, or null for any other error, which is then our own fault (500).
+ */
+function requestErrorStatus(err: unknown): number | null {
+  if (!(err instanceof Error) || !("status" in err) || typeof err.status !== "number") return null;
+  return err.status >= 400 && err.status < 500 ? err.status : null;
+}
+
+/**
  * Builds the Express app (routes + middleware) without starting a server,
  * so supertest can call it directly.
  * @param deps Database handle, JWT secret, and optional menu service and clock.
@@ -57,10 +67,14 @@ export function createApp(deps: AppDeps): Express {
   const now = deps.now ?? (() => new Date());
 
   const app = express();
+  // Exactly one proxy stands in front of us: Heroku's router, which adds the visitor's address at the end of
+  // X-Forwarded-For. Trusting only that one entry means a made-up address in front of it is ignored (#59, #62).
+  app.set("trust proxy", 1);
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
   app.use(helmet());
-  app.use(cors());
+  // Browsers hide unusual headers from a site on another address unless they are listed here.
+  app.use(cors({ exposedHeaders: [RENEWED_TOKEN_HEADER] }));
 
   if (deps.menuService) app.use(createMenuRoutes({ menuService: deps.menuService, now }));
 
@@ -83,6 +97,12 @@ export function createApp(deps: AppDeps): Express {
   // Express 5 forwards errors thrown in async handlers here. Log details server-side,
   // but never leak them to the client.
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    // Not logged: the error carries the raw text that was sent, which can hold a password.
+    const requestError = requestErrorStatus(err);
+    if (requestError !== null) {
+      res.status(requestError).json({ message: "Invalid request" });
+      return;
+    }
     console.error(err);
     res.status(500).json({ message: "Internal Server Error" });
   });

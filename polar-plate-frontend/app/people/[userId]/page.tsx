@@ -4,7 +4,7 @@ import { useParams } from "next/navigation";
 import { useState } from "react";
 import ProfileShell from "@/components/profile/ProfileShell";
 import PublicProfile from "@/components/profile/PublicProfile";
-import withAuth from "@/components/withAuth";
+import withAuth from "@/components/shared/withAuth";
 
 /** Anyone's profile page, including your own. The address holds the user id, so it survives a rename. No title: the username is the heading. */
 function PersonPage() {

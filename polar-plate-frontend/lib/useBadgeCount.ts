@@ -11,7 +11,6 @@ import { authFetch } from "@/lib/authFetch";
  */
 export function useBadgeCount(path: string, refreshKey: number): number {
   const [count, setCount] = useState(0);
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
 
   useEffect(() => {
     let cancelled = false;
@@ -21,7 +20,7 @@ export function useBadgeCount(path: string, refreshKey: number): number {
       if (inFlight || document.visibilityState === "hidden" || !localStorage.getItem("authToken")) return;
       inFlight = true;
       try {
-        const res = await authFetch(`${frontEndUrl}${path}`);
+        const res = await authFetch(`${path}`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (!cancelled && typeof data?.count === "number") setCount(data.count);
@@ -39,7 +38,7 @@ export function useBadgeCount(path: string, refreshKey: number): number {
       document.removeEventListener("visibilitychange", check);
       window.removeEventListener("focus", check);
     };
-  }, [path, refreshKey, frontEndUrl]);
+  }, [path, refreshKey]);
 
   return count;
 }

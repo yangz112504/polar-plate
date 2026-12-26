@@ -8,6 +8,7 @@ import type { UserRepository } from "../users/userRepository";
 import { callerId } from "./authMiddleware";
 import { historyQuery, INVALID_HISTORY_QUERY } from "./historyRoutes";
 import { INVALID_USER_ID, userIdParam } from "./userIdParam";
+import { parseOr400 } from "./parseOr400";
 
 /**
  * Builds the routes behind the profile page `/people/:userId` (Step 11, SystemDesign.md #42). Any logged-in
@@ -30,12 +31,8 @@ export function createProfileRoutes(deps: {
 
   // The public card, plus the streak for friends.
   router.get("/api/users/:userId/profile", deps.requireAuth, async (req, res) => {
-    const params = userIdParam.safeParse(req.params);
-    if (!params.success) {
-      res.status(400).json(INVALID_USER_ID);
-      return;
-    }
-    const { userId } = params.data;
+    const params = parseOr400(userIdParam, req.params, INVALID_USER_ID, res);    if (!params) return;
+    const { userId } = params;
     // Independent lookups, sent together so the wait is one round trip instead of five. That includes the private
     // rated days: they are fetched before we know the relation, and only used below if it allows it.
     const [user, friendCount, ratingCount, relation, ratedDays] = await Promise.all([
@@ -56,21 +53,13 @@ export function createProfileRoutes(deps: {
 
   // A friend's rating history: same query options and shape as /api/users/me/history.
   router.get("/api/users/:userId/history", deps.requireAuth, async (req, res) => {
-    const params = userIdParam.safeParse(req.params);
-    if (!params.success) {
-      res.status(400).json(INVALID_USER_ID);
-      return;
-    }
-    const query = historyQuery.safeParse(req.query);
-    if (!query.success) {
-      res.status(400).json(INVALID_HISTORY_QUERY);
-      return;
-    }
-    const { userId } = params.data;
+    const params = parseOr400(userIdParam, req.params, INVALID_USER_ID, res);    if (!params) return;
+    const query = parseOr400(historyQuery, req.query, INVALID_HISTORY_QUERY, res);    if (!query) return;
+    const { userId } = params;
     // Looked up together to save a round trip. The history is private: nothing of it may be sent before this check.
     const [relation, history] = await Promise.all([
       relationOf(deps.friends, callerId(req), userId),
-      deps.ratings.listUserHistory(userId, query.data),
+      deps.ratings.listUserHistory(userId, query),
     ]);
     if (!maySeeAll(relation)) {
       res.status(404).json(FRIENDS_ONLY);
@@ -81,12 +70,8 @@ export function createProfileRoutes(deps: {
 
   // A friend's friends. Only accepted ones: open requests are nobody else's business.
   router.get("/api/users/:userId/friends", deps.requireAuth, async (req, res) => {
-    const params = userIdParam.safeParse(req.params);
-    if (!params.success) {
-      res.status(400).json(INVALID_USER_ID);
-      return;
-    }
-    const { userId } = params.data;
+    const params = parseOr400(userIdParam, req.params, INVALID_USER_ID, res);    if (!params) return;
+    const { userId } = params;
     // Looked up together to save a round trip, like the history above: send nothing before the check.
     const [relation, { friends }] = await Promise.all([relationOf(deps.friends, callerId(req), userId), deps.friends.listFor(userId)]);
     if (!maySeeAll(relation)) {

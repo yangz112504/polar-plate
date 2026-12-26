@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { FriendRepository } from "../friends/friendRepository";
 import { callerId } from "./authMiddleware";
 import { INVALID_USER_ID, userIdParam } from "./userIdParam";
+import { parseOr400 } from "./parseOr400";
 
 /** Friend requests allowed per user in one window: plenty for real use, slow for spam. */
 const REQUEST_LIMIT = 20;
@@ -43,12 +44,8 @@ export function createFriendRoutes(deps: { friends: FriendRepository; requireAut
 
   // Send a request (or become friends, if they already asked). Idempotent.
   router.put("/api/friends/:userId", requestLimiter, async (req, res) => {
-    const params = userIdParam.safeParse(req.params);
-    if (!params.success) {
-      res.status(400).json(INVALID_USER_ID);
-      return;
-    }
-    const { userId } = params.data;
+    const params = parseOr400(userIdParam, req.params, INVALID_USER_ID, res);    if (!params) return;
+    const { userId } = params;
     if (userId === callerId(req)) {
       res.status(400).json({ message: "You can't add yourself" });
       return;
@@ -63,12 +60,8 @@ export function createFriendRoutes(deps: { friends: FriendRepository; requireAut
 
   // Accept a request. Separate from sending, so accepting one that was just cancelled can't send a new one.
   router.put("/api/friends/:userId/accept", async (req, res) => {
-    const params = userIdParam.safeParse(req.params);
-    if (!params.success) {
-      res.status(400).json(INVALID_USER_ID);
-      return;
-    }
-    const { userId } = params.data;
+    const params = parseOr400(userIdParam, req.params, INVALID_USER_ID, res);    if (!params) return;
+    const { userId } = params;
     if (!(await deps.friends.accept(callerId(req), userId))) {
       res.status(404).json({ message: "Friend request not found" });
       return;
@@ -79,18 +72,10 @@ export function createFriendRoutes(deps: { friends: FriendRepository; requireAut
   // Cancel, decline or unfriend. Fine if there was nothing. With ?expect=, something else than expected is
   // kept and answered with 409 and the current relation (e.g. they accepted just before you pressed Cancel).
   router.delete("/api/friends/:userId", async (req, res) => {
-    const params = userIdParam.safeParse(req.params);
-    if (!params.success) {
-      res.status(400).json(INVALID_USER_ID);
-      return;
-    }
-    const query = removeQuery.safeParse(req.query);
-    if (!query.success) {
-      res.status(400).json({ message: "expect must be outgoing, incoming or friends" });
-      return;
-    }
-    const { userId } = params.data;
-    const relation = await deps.friends.remove(callerId(req), userId, query.data.expect);
+    const params = parseOr400(userIdParam, req.params, INVALID_USER_ID, res);    if (!params) return;
+    const query = parseOr400(removeQuery, req.query, { message: "expect must be outgoing, incoming or friends" }, res);    if (!query) return;
+    const { userId } = params;
+    const relation = await deps.friends.remove(callerId(req), userId, query.expect);
     if (relation !== "none") {
       const message =
         relation === "friends" ? "You are friends now, so nothing was removed." : "This changed in the meantime, so nothing was removed.";

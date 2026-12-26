@@ -6,6 +6,7 @@ import { dayKey } from "../lib/dayKey";
 import type { MessageCursor, NotificationRepository } from "../notifications/notificationRepository";
 import type { RatingRepository } from "../ratings/ratingRepository";
 import { callerId } from "./authMiddleware";
+import { parseOr400 } from "./parseOr400";
 
 const messageIdParam = z.object({ messageId: z.uuid() });
 /** Same answer for missing, hidden (unfriended) and someone else's, so nobody can probe for other people's messages. */
@@ -50,13 +51,9 @@ export function createMessageRoutes(deps: {
   // One page of the caller's messages, newest first. `asOf` goes back to PUT /api/notifications/seen; `nextCursor`
   // goes back as ?before= to get the older ones (null on the last page).
   router.get("/api/messages", async (req, res) => {
-    const query = listQuery.safeParse(req.query);
-    if (!query.success) {
-      res.status(400).json({ message: "Invalid before" });
-      return;
-    }
+    const query = parseOr400(listQuery, req.query, { message: "Invalid before" }, res);    if (!query) return;
     const me = callerId(req);
-    const listed = await deps.notifications.listFor(me, query.data.before ?? null);
+    const listed = await deps.notifications.listFor(me, query.before ?? null);
     const messages = listed.messages.map((m) => ({
       id: m.id,
       kind: m.kind,
@@ -79,13 +76,9 @@ export function createMessageRoutes(deps: {
   // thread. For a comment on a rating just that rating, without its private note: the comments themselves come from
   // GET /api/rating-comments. A GET changes nothing, so marking as read is a separate request.
   router.get("/api/messages/:messageId/thread", async (req, res) => {
-    const params = messageIdParam.safeParse(req.params);
-    if (!params.success) {
-      res.status(400).json(INVALID_ID);
-      return;
-    }
+    const params = parseOr400(messageIdParam, req.params, INVALID_ID, res);    if (!params) return;
     const me = callerId(req);
-    const target = await deps.notifications.findTarget(me, params.data.messageId);
+    const target = await deps.notifications.findTarget(me, params.messageId);
     if (target?.type === "rating") {
       // `findTarget` has checked that the caller may see this rating.
       const rated = await deps.ratings.findEntry(target.ratingId);
@@ -113,38 +106,26 @@ export function createMessageRoutes(deps: {
 
   // Mark one message as read. Idempotent.
   router.put("/api/messages/:messageId/read", async (req, res) => {
-    const params = messageIdParam.safeParse(req.params);
-    if (!params.success) {
-      res.status(400).json(INVALID_ID);
-      return;
-    }
-    const found = await deps.notifications.markRead(callerId(req), params.data.messageId);
+    const params = parseOr400(messageIdParam, req.params, INVALID_ID, res);    if (!params) return;
+    const found = await deps.notifications.markRead(callerId(req), params.messageId);
     if (!found) {
       res.status(404).json(NOT_FOUND);
       return;
     }
-    res.json({ id: params.data.messageId, read: true });
+    res.json({ id: params.messageId, read: true });
   });
 
   // Delete all of the caller's messages up to `upTo`: the `asOf` of the list they saw, so newer ones are kept.
   router.delete("/api/messages", async (req, res) => {
-    const query = clearQuery.safeParse(req.query);
-    if (!query.success) {
-      res.status(400).json({ message: "upTo must be an ISO 8601 time" });
-      return;
-    }
-    await deps.notifications.deleteAll(callerId(req), query.data.upTo);
+    const query = parseOr400(clearQuery, req.query, { message: "upTo must be an ISO 8601 time" }, res);    if (!query) return;
+    await deps.notifications.deleteAll(callerId(req), query.upTo);
     res.status(204).end();
   });
 
   // Delete one message. The comment it is about stays.
   router.delete("/api/messages/:messageId", async (req, res) => {
-    const params = messageIdParam.safeParse(req.params);
-    if (!params.success) {
-      res.status(400).json(INVALID_ID);
-      return;
-    }
-    if (!(await deps.notifications.deleteOne(callerId(req), params.data.messageId))) {
+    const params = parseOr400(messageIdParam, req.params, INVALID_ID, res);    if (!params) return;
+    if (!(await deps.notifications.deleteOne(callerId(req), params.messageId))) {
       res.status(404).json(NOT_FOUND);
       return;
     }

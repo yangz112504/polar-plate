@@ -3,9 +3,11 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "react-toastify";
 import { z } from "zod";
-import ConfirmPrompt from "@/components/profile/ConfirmPrompt";
+import ConfirmPrompt from "@/components/shared/ConfirmPrompt";
 import { usernameSchema } from "@/lib/credentialRules";
 import { authFetch } from "@/lib/authFetch";
+import ErrorNote from "@/components/shared/ErrorNote";
+import PrimaryButton from "@/components/shared/PrimaryButton";
 
 const schema = z.object({ username: usernameSchema });
 type Values = z.infer<typeof schema>;
@@ -31,7 +33,6 @@ function UsernameForm({ currentUsername, onChanged }: UsernameFormProps) {
   // The validated name waiting for the user's Confirm; null when not asking.
   const [pending, setPending] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
   const { register, handleSubmit, watch, setFocus, formState: { errors } } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: { username: currentUsername },
@@ -50,7 +51,7 @@ function UsernameForm({ currentUsername, onChanged }: UsernameFormProps) {
     setBusy(true);
     setServerError(null);
     try {
-      const res = await authFetch(`${frontEndUrl}/api/users/me`, {
+      const res = await authFetch("/api/users/me", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username: pending }),
@@ -100,9 +101,9 @@ function UsernameForm({ currentUsername, onChanged }: UsernameFormProps) {
       </div>
 
       {serverError && (
-        <p role="alert" className="rounded-md border border-red-200 bg-red-100 p-2 text-sm text-red-700">
+        <ErrorNote>
           {serverError}
-        </p>
+        </ErrorNote>
       )}
 
       {pending !== null ? (
@@ -110,15 +111,11 @@ function UsernameForm({ currentUsername, onChanged }: UsernameFormProps) {
           Change your username to &ldquo;{pending}&rdquo;?
         </ConfirmPrompt>
       ) : (
-        <button
-          type="submit"
+        <PrimaryButton
           disabled={unchanged}
-          className="min-h-11 cursor-pointer rounded-md bg-brick px-5 font-medium text-cream transition-colors duration-300
-                     hover:bg-brick-dark disabled:cursor-not-allowed disabled:opacity-60
-                     focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brick"
         >
           Save username
-        </button>
+        </PrimaryButton>
       )}
     </form>
   );

@@ -120,7 +120,6 @@ type CommentActions = Omit<CommentThread, "loading" | "loadFailed"> & {
 export function useCommentActions(hall: string, meal: string, key: string): CommentActions {
   const [comments, setComments] = useState<CommentItem[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
   // The latest list, readable inside the async actions without making them depend on `comments`.
   // Synced after each render (writing a ref during render is discouraged); clicks always come after that.
   const commentsRef = useRef(comments);
@@ -142,7 +141,7 @@ export function useCommentActions(hall: string, meal: string, key: string): Comm
       const postedFor = key; // the list on screen when the user pressed Post
       setError(null);
       try {
-        const res = await authFetch(`${frontEndUrl}/api/comments`, {
+        const res = await authFetch("/api/comments", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ hall, meal, body, parentId }), // JSON drops parentId when undefined
@@ -170,14 +169,14 @@ export function useCommentActions(hall: string, meal: string, key: string): Comm
         return false;
       }
     },
-    [frontEndUrl, hall, meal, key],
+    [hall, meal, key],
   );
 
   const remove = useCallback(
     async (id: string): Promise<boolean> => {
       setError(null);
       try {
-        const res = await authFetch(`${frontEndUrl}/api/comments/${encodeURIComponent(id)}`, { method: "DELETE" });
+        const res = await authFetch(`/api/comments/${encodeURIComponent(id)}`, { method: "DELETE" });
         if (!res.ok) {
           setError(await messageOf(res, "Couldn't delete your comment."));
           return false;
@@ -192,7 +191,7 @@ export function useCommentActions(hall: string, meal: string, key: string): Comm
         return false;
       }
     },
-    [frontEndUrl],
+    [],
   );
 
   const vote = useCallback(
@@ -208,7 +207,7 @@ export function useCommentActions(hall: string, meal: string, key: string): Comm
       const next: Vote = before.myVote === pressed ? 0 : pressed;
       setError(null);
       setComments((list) => updateComment(list, id, (c) => withVote(c, next)));
-      const url = `${frontEndUrl}/api/comments/${encodeURIComponent(id)}/vote`;
+      const url = `/api/comments/${encodeURIComponent(id)}/vote`;
       try {
         const res =
           next === 0
@@ -233,7 +232,7 @@ export function useCommentActions(hall: string, meal: string, key: string): Comm
         setVotePending(new Set(votingRef.current));
       }
     },
-    [frontEndUrl],
+    [],
   );
 
   const count = comments.reduce((total, c) => total + 1 + c.replies.length, 0);
@@ -246,7 +245,8 @@ export function useCommentActions(hall: string, meal: string, key: string): Comm
  *
  * The list belongs to one (day, hall, meal). It refetches whenever any of them changes: the day matters
  * because at midnight hall and meal can stay the same (Brunch → Brunch) while the meal is a new one.
- * Answers that arrive for a (day, hall, meal) the user has already left are ignored.
+ * Answers that arrive for a (day, hall, meal) the user has already left are ignored. A comment posted while
+ * the list is still loading is kept when the list arrives (SystemDesign.md #58).
  * @param hall Dining hall, e.g. "Thorne".
  * @param meal Meal name, e.g. "Lunch".
  * @param day The server's day (`schedule.date`, e.g. "2026-11-12"); nothing loads until it is known.
@@ -256,7 +256,6 @@ export function useCommentActions(hall: string, meal: string, key: string): Comm
 export function useComments(hall: string, meal: string, day: string | undefined): CommentThread {
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
   const { setComments, setError, ...actions } = useCommentActions(hall, meal, `${day}/${hall}/${meal}`);
 
   useEffect(() => {
@@ -268,13 +267,17 @@ export function useComments(hall: string, meal: string, day: string | undefined)
     setComments([]);
     async function load() {
       try {
-        const res = await authFetch(`${frontEndUrl}/api/comments/${encodeURIComponent(hall)}/${encodeURIComponent(meal)}`);
+        const res = await authFetch(`/api/comments/${encodeURIComponent(hall)}/${encodeURIComponent(meal)}`);
         if (!res.ok) throw new Error(await messageOf(res, `HTTP ${res.status}`));
         const data = await res.json();
         if (!cancelled) {
           const loaded: CommentItem[] = Array.isArray(data?.comments) ? data.comments : [];
           // An older server sends no `replies`; treat that as none.
-          setComments(loaded.map((c) => ({ ...c, replies: c.replies ?? [] })));
+          const older = loaded.map((c) => ({ ...c, replies: c.replies ?? [] }));
+          // Merge, don't replace: a comment posted while this was loading is already on screen, but the server
+          // may have read the list before it was saved. It is newer than the whole list, so it stays on top.
+          const loadedIds = new Set(older.map((c) => c.id));
+          setComments((shown) => [...shown.filter((c) => !loadedIds.has(c.id)), ...older]);
         }
       } catch (err) {
         console.error("Error fetching comments:", err instanceof Error ? err.message : err);
@@ -287,7 +290,7 @@ export function useComments(hall: string, meal: string, day: string | undefined)
     return () => {
       cancelled = true;
     };
-  }, [day, hall, meal, frontEndUrl, setComments, setError]);
+  }, [day, hall, meal, setComments, setError]);
 
   return { ...actions, loading, loadFailed };
 }

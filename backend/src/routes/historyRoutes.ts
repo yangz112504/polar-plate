@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { FavoriteRepository } from "../favorites/favoriteRepository";
 import type { RatingRepository } from "../ratings/ratingRepository";
 import { callerId } from "./authMiddleware";
+import { parseOr400 } from "./parseOr400";
 
 /** A non-negative whole number sent as a query string ("abc", "-1" and "1.5" are rejected). */
 const wholeNumber = z.string().regex(/^\d+$/).transform(Number);
@@ -34,23 +35,15 @@ export function createHistoryRoutes(deps: {
 
   // The caller's rating history, one page at a time. The only route that sends private notes.
   router.get("/api/users/me/history", async (req, res) => {
-    const query = historyQuery.safeParse(req.query);
-    if (!query.success) {
-      res.status(400).json(INVALID_HISTORY_QUERY);
-      return;
-    }
+    const query = parseOr400(historyQuery, req.query, INVALID_HISTORY_QUERY, res);    if (!query) return;
     const userId = callerId(req);
-    res.json(await deps.ratings.listUserHistory(userId, { ...query.data, withNotes: true }));
+    res.json(await deps.ratings.listUserHistory(userId, { ...query, withNotes: true }));
   });
 
   // Favorite (pin) a meal the caller has rated; at most 3. Idempotent.
   router.put("/api/favorites/:mealId", async (req, res) => {
-    const params = mealIdParam.safeParse(req.params);
-    if (!params.success) {
-      res.status(400).json({ message: "Invalid meal id" });
-      return;
-    }
-    const { mealId } = params.data;
+    const params = parseOr400(mealIdParam, req.params, { message: "Invalid meal id" }, res);    if (!params) return;
+    const { mealId } = params;
     const result = await deps.favorites.add(callerId(req), mealId);
     if (result === "not_rated") {
       res.status(404).json({ message: "You have not rated this meal" });
@@ -65,13 +58,9 @@ export function createHistoryRoutes(deps: {
 
   // Unfavorite. Fine if it was not a favorite.
   router.delete("/api/favorites/:mealId", async (req, res) => {
-    const params = mealIdParam.safeParse(req.params);
-    if (!params.success) {
-      res.status(400).json({ message: "Invalid meal id" });
-      return;
-    }
-    await deps.favorites.remove(callerId(req), params.data.mealId);
-    res.json({ mealId: params.data.mealId, isFavorite: false });
+    const params = parseOr400(mealIdParam, req.params, { message: "Invalid meal id" }, res);    if (!params) return;
+    await deps.favorites.remove(callerId(req), params.mealId);
+    res.json({ mealId: params.mealId, isFavorite: false });
   });
 
   return router;

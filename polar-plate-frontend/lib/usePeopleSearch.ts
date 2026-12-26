@@ -22,7 +22,6 @@ export const MAX_SEARCH_LENGTH = 30;
  */
 export function usePeopleSearch(text: string): SearchResult {
   const [result, setResult] = useState<SearchResult>(null);
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
   const query = text.trim();
 
   useEffect(() => {
@@ -35,7 +34,7 @@ export function usePeopleSearch(text: string): SearchResult {
     const timer = setTimeout(async () => {
       let next: SearchResult;
       try {
-        const res = await authFetch(`${frontEndUrl}/api/users/search?scope=people&q=${encodeURIComponent(query)}`);
+        const res = await authFetch(`/api/users/search?scope=people&q=${encodeURIComponent(query)}`);
         const body = await res.json();
         next = res.ok ? { people: body.users } : { error: body.message || "The search failed. Please try again." };
       } catch (err) {
@@ -48,7 +47,7 @@ export function usePeopleSearch(text: string): SearchResult {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query, frontEndUrl]);
+  }, [query]);
 
   return result;
 }

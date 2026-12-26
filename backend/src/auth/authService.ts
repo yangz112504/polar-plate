@@ -4,8 +4,10 @@ import type { UserRepository } from "../users/userRepository";
 
 /** bcrypt work factor. Matches the old app, so migrated hashes and new hashes behave alike. */
 const SALT_ROUNDS = 10;
-/** How long a login stays valid. */
-const TOKEN_LIFETIME = "7d";
+/** How long a login stays valid without using the app; using it renews the login (SystemDesign.md #60). */
+const TOKEN_LIFETIME = "180d";
+/** A token is renewed once it is this old, so at most about once a day instead of on every request. */
+const RENEW_AFTER_SECONDS = 24 * 60 * 60;
 
 /** What we put inside the JWT. */
 export type TokenPayload = {
@@ -13,6 +15,8 @@ export type TokenPayload = {
   username: string;
   /** Must equal the user's `tokenVersion` in the DB. Absent on tokens issued before it existed (treated as 0). */
   tokenVersion?: number;
+  /** When the token was issued, in seconds since 1970. Added by the JWT library. */
+  iat?: number;
 };
 
 /** Thrown by `login` when the username/email is unknown or the password is wrong. */
@@ -39,7 +43,7 @@ export class PasswordChangeError extends Error {
  * @param secretKey Secret used to sign and verify JWTs; comes from env, never hard-coded.
  */
 export function createAuthService(users: UserRepository, secretKey: string) {
-  /** Signs a 7-day token for a user. */
+  /** Signs a token for a user, valid for TOKEN_LIFETIME from now. */
   function signToken(user: { id: string; username: string; tokenVersion: number }): string {
     const payload: TokenPayload = { userId: user.id, username: user.username, tokenVersion: user.tokenVersion };
     return jwt.sign(payload, secretKey, { expiresIn: TOKEN_LIFETIME });
@@ -98,6 +102,18 @@ export function createAuthService(users: UserRepository, secretKey: string) {
         throw new PasswordChangeError("Current password is incorrect");
       }
       return signToken(updated);
+    },
+
+    /**
+     * Renews a login that is in use (*sliding expiration*). Only call it after the token was checked, its
+     * version included: a revoked token must never be exchanged for a new one.
+     * @param payload The checked token's contents.
+     * @param user The user it belongs to, as stored now.
+     * @returns A new token, or null if the current one is less than a day old.
+     */
+    renewToken(payload: TokenPayload, user: { id: string; username: string; tokenVersion: number }): string | null {
+      const ageSeconds = Date.now() / 1000 - (payload.iat ?? 0);
+      return ageSeconds > RENEW_AFTER_SECONDS ? signToken(user) : null;
     },
 
     /**

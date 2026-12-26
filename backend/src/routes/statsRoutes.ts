@@ -1,13 +1,20 @@
 import { Router, type RequestHandler } from "express";
+import { z } from "zod";
 import { HALLS } from "../menus/menuService";
 import { getSchedule } from "../menus/schedule";
 import { weekStart } from "../lib/weekStart";
+import { toMealCsv } from "../stats/mealCsv";
 import type { StatsRepository, WeekPick } from "../stats/statsRepository";
 
 /** Highest/lowest average need this many ratings, so one vote can't decide them (SystemDesign.md #36). */
 const MIN_VOTES = 3;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** The export's `week`: a real date that is a Monday (`z.iso.date` already refuses days like Feb 30). */
+const exportQuery = z.object({
+  week: z.iso.date().refine((day) => new Date(`${day}T00:00:00Z`).getUTCDay() === 1),
+});
 
 /**
  * Lists the 7 days of a week, Monday first. Calendar math on UTC midnight, so daylight-saving changes
@@ -42,13 +49,16 @@ function toPublicPick(pick: WeekPick | null) {
 }
 
 /**
- * Builds the stats route used by the dashboard's "Campus stats" tab.
+ * Builds the stats routes used by the dashboard's "Campus stats" tab.
  * GET /api/stats/dashboard (logged in only) returns:
  * - `date`, `meals`: today's New York day and its meals (from the schedule);
  * - `today`: every hall × meal for today, Thorne first, in schedule order, with average and vote count;
  * - `weekStart` and `week`: this Monday, and the week's most rated meal and lowest/highest average,
  *   each with its saved menu (`items`, or null);
  * - `perDay`: this week's 7 days, Monday first, with each hall's ratings count (0 for days still ahead).
+ *
+ * GET /api/stats/export?week=<Monday> (logged in only) sends that week's meals as a CSV file, with comments but
+ * no names. 400 when `week` isn't a Monday or hasn't started yet.
  * @param deps.stats Stats repository.
  * @param deps.requireAuth Middleware that rejects requests without a valid token.
  * @param deps.now Clock (injected so tests can fix the day).
@@ -92,6 +102,18 @@ export function createStatsRoutes(deps: { stats: StatsRepository; requireAuth: R
       week: { mostRated: toPublicPick(week.mostRated), lowest: toPublicPick(week.lowest), highest: toPublicPick(week.highest) },
       perDay,
     });
+  });
+
+  router.get("/api/stats/export", deps.requireAuth, async (req, res) => {
+    const query = exportQuery.safeParse(req.query);
+    // 'YYYY-MM-DD' text sorts in date order, so > means "later".
+    if (!query.success || query.data.week > weekStart(deps.now())) {
+      res.status(400).json({ message: "Pick a week that has started, by its Monday" });
+      return;
+    }
+    const { week } = query.data;
+    const rows = await deps.stats.mealReport(week, weekDays(week)[6]);
+    res.type("text/csv").attachment(`polar-plate-meals-${week}.csv`).send(toMealCsv(rows));
   });
 
   return router;

@@ -1,12 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
-import BackButton from "@/components/BackButton";
-import BrickPattern from "@/components/BrickPattern";
-import PolarBearMark from "@/components/PolarBearMark";
-import UserBadge from "@/components/UserBadge";
+import BackButton from "@/components/shared/BackButton";
+import BrickPattern from "@/components/shared/BrickPattern";
+import PolarBearMark from "@/components/shared/PolarBearMark";
+import UserBadge from "@/components/shared/UserBadge";
+import { useLogout } from "@/lib/useLogout";
 
 interface ProfileShellProps {
   /** The page's main heading. Leave out when the content brings its own, like the username on a profile. */
@@ -20,6 +20,10 @@ interface ProfileShellProps {
   backBesideContent?: boolean;
   /** Passed to the account menu: change it to refresh the unread count. */
   refreshKey?: number;
+  /** Change it to load the account menu's user again, e.g. after a rename. */
+  accountKey?: string;
+  /** A narrower column, for pages with only forms. */
+  narrow?: boolean;
   children: ReactNode;
 }
 
@@ -27,13 +31,8 @@ interface ProfileShellProps {
  * The frame of a profile page: the brick header with the logo and account menu, a Back button, the title, and
  * the page's content below. Logging out removes the saved token and goes to /login.
  */
-function ProfileShell({ title, backFallback, backBesideContent = false, refreshKey, children }: ProfileShellProps) {
-  const router = useRouter();
-
-  const handleLogout = () => {
-    localStorage.removeItem("authToken");
-    router.replace("/login");
-  };
+function ProfileShell({ title, backFallback, backBesideContent = false, refreshKey, accountKey, narrow = false, children }: ProfileShellProps) {
+  const logout = useLogout();
 
   return (
     <div className="min-h-dvh bg-cream text-ink">
@@ -47,10 +46,10 @@ function ProfileShell({ title, backFallback, backBesideContent = false, refreshK
             <PolarBearMark className="h-11 w-11 lg:h-13 lg:w-13" />
             <span className="font-heading text-xl font-extrabold lg:text-[26px]">The Polar Plate</span>
           </Link>
-          <UserBadge onLogout={handleLogout} refreshKey={refreshKey} />
+          <UserBadge key={accountKey} onLogout={logout} refreshKey={refreshKey} />
         </div>
       </header>
-      <main className="relative mx-auto max-w-2xl space-y-6 px-4 py-8 md:py-12">
+      <main className={`relative mx-auto space-y-6 px-4 py-8 md:py-12 ${narrow ? "max-w-xl" : "max-w-2xl"}`}>
         {/* No `top`: it stays at the height it would have had anyway, while the content moves up beside it. */}
         <div className={backBesideContent ? "max-sm:absolute max-sm:left-4" : undefined}>
           <BackButton fallback={backFallback} arrowOnPhones={backBesideContent} />

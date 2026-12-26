@@ -79,7 +79,6 @@ export function useRatingComments(ratingId: string, onCount: (update: (count: nu
   const [status, setStatus] = useState<RatingCommentThread["status"]>("loading");
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0); // bumped to load again after a failure
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
 
   // Parents pass a new function on every render. Kept in a ref, it doesn't make the effect below load again.
   const onCountRef = useRef(onCount);
@@ -93,7 +92,7 @@ export function useRatingComments(ratingId: string, onCount: (update: (count: nu
       setStatus("loading");
       setError(null);
       try {
-        const res = await authFetch(`${frontEndUrl}/api/rating-comments/${ratingId}`);
+        const res = await authFetch(`/api/rating-comments/${ratingId}`);
         const problem = res.ok ? null : await messageOf(res, "Couldn't load the comments.");
         const data = res.ok ? await res.json() : null;
         if (cancelled) return;
@@ -117,7 +116,7 @@ export function useRatingComments(ratingId: string, onCount: (update: (count: nu
     return () => {
       cancelled = true;
     };
-  }, [ratingId, attempt, frontEndUrl]);
+  }, [ratingId, attempt]);
 
   /**
    * Sends a post or delete. On failure puts the server's message in `error`.
@@ -126,7 +125,7 @@ export function useRatingComments(ratingId: string, onCount: (update: (count: nu
   const send = useCallback(async (path: string, init: RequestInit): Promise<Response | null> => {
     setError(null);
     try {
-      const res = await authFetch(`${frontEndUrl}/api/rating-comments${path}`, init);
+      const res = await authFetch(`/api/rating-comments${path}`, init);
       if (res.ok) return res;
       setError(await messageOf(res, GENERIC_ERROR));
     } catch (err) {
@@ -134,7 +133,7 @@ export function useRatingComments(ratingId: string, onCount: (update: (count: nu
       setError(GENERIC_ERROR);
     }
     return null;
-  }, [frontEndUrl]);
+  }, []);
 
   const post = async (body: string, parentId?: string): Promise<boolean> => {
     const res = await send("", {

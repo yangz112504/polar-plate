@@ -1,6 +1,10 @@
 import { sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import type { MenuCategory } from "../db/schema";
+import type { MealReportRow, ReportComment } from "./mealCsv";
+
+/** Most comments one meal gets in the export; the best voted ones are kept. */
+const EXPORT_COMMENT_LIMIT = 10;
 
 /** One meal picked for a weekly stat (most rated, lowest or highest average). */
 export type WeekPick = {
@@ -127,6 +131,68 @@ export function createStatsRepository(db: Db) {
         mealType: r.meal_type,
         average: r.average === null ? null : Number(r.average),
         count: r.count,
+      }));
+    },
+
+    /**
+     * Lists every meal stored in a range with its menu, ratings and best comments, for the export (Step 20).
+     * Runs one statement. Each number comes from its own subquery: joining ratings, comments and votes
+     * together would repeat rows and count them more than once. Usernames and ids are never selected, nor are
+     * replies, private notes or comments on ratings.
+     * @param from First day, 'YYYY-MM-DD' (inclusive).
+     * @param to Last day, 'YYYY-MM-DD' (inclusive).
+     * @returns One row per stored meal, rated or not: by day, Thorne first, meals in serving order. Comments
+     *   come best votes first (up minus down), then oldest first.
+     */
+    async mealReport(from: string, to: string): Promise<MealReportRow[]> {
+      const rows = await db.execute<{
+        date: string;
+        hall: string;
+        meal_type: string;
+        items: MenuCategory[] | null;
+        average: string | null;
+        count: number;
+        average_last_week: string | null;
+        comments: ReportComment[];
+      }>(sql`
+        SELECT m.service_date::text AS date, m.hall, m.meal_type, m.items,
+          (SELECT avg(r.score) FROM ratings r WHERE r.meal_id = m.id) AS average,
+          (SELECT count(*)::int FROM ratings r WHERE r.meal_id = m.id) AS count,
+          (
+            SELECT avg(r.score) FROM ratings r JOIN meals p ON p.id = r.meal_id
+            WHERE p.service_date = m.service_date - 7 AND p.hall = m.hall AND p.meal_type = m.meal_type
+          ) AS average_last_week,
+          (
+            SELECT coalesce(
+              json_agg(json_build_object('body', best.body, 'upvotes', best.up, 'downvotes', best.down)
+                ORDER BY best.up - best.down DESC, best.created_at, best.id),
+              '[]'::json)
+            FROM (
+              SELECT c.id, c.body, c.created_at, votes.up, votes.down
+              FROM comments c
+              CROSS JOIN LATERAL (
+                SELECT count(*) FILTER (WHERE v.value = 1)::int AS up, count(*) FILTER (WHERE v.value = -1)::int AS down
+                FROM comment_votes v WHERE v.comment_id = c.id
+              ) votes
+              WHERE c.meal_id = m.id AND c.parent_id IS NULL
+              ORDER BY votes.up - votes.down DESC, c.created_at, c.id
+              LIMIT ${EXPORT_COMMENT_LIMIT}
+            ) best
+          ) AS comments
+        FROM meals m
+        WHERE m.service_date BETWEEN ${from}::date AND ${to}::date
+        -- 'Thorne' sorts after 'Moulton', so DESC puts Thorne first, like everywhere in the app.
+        ORDER BY m.service_date, m.hall DESC, array_position(ARRAY['Breakfast', 'Brunch', 'Lunch', 'Dinner'], m.meal_type)
+      `);
+      return rows.map((r) => ({
+        date: r.date,
+        hall: r.hall,
+        mealType: r.meal_type,
+        items: r.items,
+        average: r.average === null ? null : Number(r.average),
+        count: r.count,
+        averageLastWeek: r.average_last_week === null ? null : Number(r.average_last_week),
+        comments: r.comments,
       }));
     },
   };
