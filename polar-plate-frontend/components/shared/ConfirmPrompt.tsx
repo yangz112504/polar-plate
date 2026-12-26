@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import PrimaryButton from "@/components/shared/PrimaryButton";
 
 interface ConfirmPromptProps {
   /** Accessible name of the prompt, e.g. "Confirm username change"; screen readers announce it on focus. */
@@ -35,16 +36,13 @@ function ConfirmPrompt({ label, children, busy, onConfirm, onCancel }: ConfirmPr
     >
       <p className="mb-3 text-[15px] font-medium text-ink">{children}</p>
       <div className="flex flex-wrap gap-3">
-        <button
+        <PrimaryButton
           type="button"
           onClick={onConfirm}
           disabled={busy}
-          className="min-h-11 cursor-pointer rounded-md bg-brick px-5 font-medium text-cream transition-colors duration-300
-                     hover:bg-brick-dark disabled:cursor-not-allowed disabled:opacity-60
-                     focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brick"
         >
           Confirm
-        </button>
+        </PrimaryButton>
         <button
           type="button"
           onClick={onCancel}

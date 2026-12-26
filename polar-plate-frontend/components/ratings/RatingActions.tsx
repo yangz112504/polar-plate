@@ -1,9 +1,9 @@
 "use client";
 
 import { EllipsisVertical } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
 import { formatDay } from "@/components/ratings/RatedMeal";
 import type { HistoryEntry } from "@/lib/parseHistory";
+import { useDisclosure } from "@/lib/useDisclosure";
 
 const itemClass =
   "flex min-h-11 w-full cursor-pointer items-center rounded-md px-3 text-left text-[15px] font-medium " +
@@ -32,27 +32,7 @@ interface RatingActionsProps {
  * Side effects: document listeners while open.
  */
 function RatingActions({ entry, expanded, onToggleExpanded, onToggleFavorite, onEditNote, onAskDelete, disabled }: RatingActionsProps) {
-  const [open, setOpen] = useState(false);
-  const wrapperRef = useRef<HTMLSpanElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setOpen(false);
-      triggerRef.current?.focus();
-    };
-    const onPointerDown = (e: PointerEvent) => {
-      if (!wrapperRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("keydown", onKeyDown);
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      document.removeEventListener("pointerdown", onPointerDown);
-    };
-  }, [open]);
+  const { open, setOpen, triggerRef, wrapperProps } = useDisclosure();
 
   /** Closes the menu, then runs the chosen action. */
   const choose = (action: () => void) => () => {
@@ -62,12 +42,8 @@ function RatingActions({ entry, expanded, onToggleExpanded, onToggleFavorite, on
 
   return (
     <span
-      ref={wrapperRef}
+      {...wrapperProps}
       className="relative"
-      // A null relatedTarget (a press on plain text) is left to the pointer rule above.
-      onBlur={(e) => {
-        if (e.relatedTarget && !wrapperRef.current?.contains(e.relatedTarget as Node)) setOpen(false);
-      }}
     >
       <button
         ref={triggerRef}

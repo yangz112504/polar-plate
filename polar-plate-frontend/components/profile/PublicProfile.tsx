@@ -218,7 +218,6 @@ function Profile({ userId, onChanged }: PublicProfileProps) {
   const [reloadKey, setReloadKey] = useState(0); // bumped after a friend change
   const [friendsOpen, setFriendsOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
   // Asked for at the same time as the profile below, so neither waits for the other. For a stranger the server refuses it.
   const history = useUserHistory(userId);
   const { reload: reloadHistory } = history;
@@ -236,7 +235,7 @@ function Profile({ userId, onChanged }: PublicProfileProps) {
     let cancelled = false;
     async function load() {
       try {
-        const res = await authFetch(`${frontEndUrl}/api/users/${userId}/profile`);
+        const res = await authFetch(`/api/users/${userId}/profile`);
         // 400 = the id in the address isn't even a valid one.
         if (res.status === 404 || res.status === 400) {
           if (!cancelled) setProblem("missing");
@@ -254,7 +253,7 @@ function Profile({ userId, onChanged }: PublicProfileProps) {
     return () => {
       cancelled = true;
     };
-  }, [userId, reloadKey, frontEndUrl]);
+  }, [userId, reloadKey]);
 
   if (problem === "missing") return <ProfileMessage>This profile doesn&apos;t exist.</ProfileMessage>;
   // A failed reload keeps what is on screen; it is still correct apart from the counts.

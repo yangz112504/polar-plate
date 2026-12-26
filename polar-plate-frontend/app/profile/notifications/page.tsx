@@ -20,7 +20,6 @@ function NotificationsPage() {
   // The server's time when it read each list; null until that list has loaded.
   const [requestsAsOf, setRequestsAsOf] = useState<string | null>(null);
   const [messagesAsOf, setMessagesAsOf] = useState<string | null>(null);
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
 
   useEffect(() => {
     if (!requestsAsOf || !messagesAsOf) return;
@@ -29,7 +28,7 @@ function NotificationsPage() {
     const upTo = requestsAsOf < messagesAsOf ? requestsAsOf : messagesAsOf;
     async function reportSeen() {
       try {
-        const res = await authFetch(`${frontEndUrl}/api/notifications/seen`, {
+        const res = await authFetch("/api/notifications/seen", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ upTo }),
@@ -42,7 +41,7 @@ function NotificationsPage() {
       }
     }
     reportSeen();
-  }, [requestsAsOf, messagesAsOf, frontEndUrl]);
+  }, [requestsAsOf, messagesAsOf]);
 
   return (
     <ProfileShell title="Notifications" refreshKey={refreshKey}>

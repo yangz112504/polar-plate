@@ -1,13 +1,14 @@
 import { Star } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import InstallStepsDialog from "@/components/install/InstallStepsDialog";
 import { useInstall } from "@/components/install/InstallProvider";
 import { avatarColors, avatarLetter } from "@/lib/avatar";
 import { authFetch } from "@/lib/authFetch";
 import { isInstalledApp, phoneKind } from "@/lib/device";
 import { useBadgeCount } from "@/lib/useBadgeCount";
+import { useDisclosure } from "@/lib/useDisclosure";
 
 interface UserBadgeProps {
   /** Called when "Log out" is pressed; the parent decides what logging out does. */
@@ -36,14 +37,11 @@ function CountPill({ count }: { count: number }) {
  */
 function UserBadge({ onLogout, refreshKey = 0 }: UserBadgeProps) {
   const [user, setUser] = useState<{ id: string; username: string } | null>(null);
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, triggerRef, wrapperProps } = useDisclosure();
   const [showSteps, setShowSteps] = useState(false);
   const { installed, openPrompt } = useInstall();
-  const wrapperRef = useRef<HTMLSpanElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
   const menuId = useId();
   const pathname = usePathname();
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
 
   useEffect(() => {
     if (!localStorage.getItem("authToken")) return;
@@ -51,7 +49,7 @@ function UserBadge({ onLogout, refreshKey = 0 }: UserBadgeProps) {
     let cancelled = false;
     async function fetchUser() {
       try {
-        const res = await authFetch(`${frontEndUrl}/api/users/me`);
+        const res = await authFetch("/api/users/me");
         const data = await res.json();
         if (!res.ok) throw new Error(data.message || `HTTP error! status ${res.status}`);
         if (!cancelled) setUser({ id: data.user.id, username: data.user.username });
@@ -63,7 +61,7 @@ function UserBadge({ onLogout, refreshKey = 0 }: UserBadgeProps) {
     return () => {
       cancelled = true;
     };
-  }, [frontEndUrl]);
+  }, []);
 
   const unread = useBadgeCount("/api/messages/unread-count", refreshKey);
   const requests = useBadgeCount("/api/friends/requests/count", refreshKey);
@@ -73,27 +71,7 @@ function UserBadge({ onLogout, refreshKey = 0 }: UserBadgeProps) {
   // A page change (e.g. after following the History link) should not leave the menu hanging open.
   useEffect(() => {
     setOpen(false);
-  }, [pathname]);
-
-  // While open: close on Escape and on a press anywhere outside the badge.
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
-    };
-    const onPointerDown = (e: PointerEvent) => {
-      if (!wrapperRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("keydown", onKeyDown);
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => {
-      document.removeEventListener("keydown", onKeyDown);
-      document.removeEventListener("pointerdown", onPointerDown);
-    };
-  }, [open]);
+  }, [pathname, setOpen]);
 
   // Only looked up once something was opened: the server renders this component too, and has no phone to ask about.
   const phone = open || showSteps ? phoneKind() : null;
@@ -118,13 +96,8 @@ function UserBadge({ onLogout, refreshKey = 0 }: UserBadgeProps) {
 
   return (
     <span
-      ref={wrapperRef}
+      {...wrapperProps}
       className="relative"
-      // Close when Tab moves focus to something outside. A null relatedTarget (clicking plain text inside
-      // the panel) is ignored on purpose, or clicking the username would close the menu.
-      onBlur={(e) => {
-        if (e.relatedTarget && !wrapperRef.current?.contains(e.relatedTarget as Node)) setOpen(false);
-      }}
     >
       <button
         ref={triggerRef}

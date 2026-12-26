@@ -1,16 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import { ChevronDown, MessageCircle } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CommentBox, deleteQuestion, TEXT_BUTTON } from "@/components/comments/Comments";
-import CommentText from "@/components/comments/CommentText";
-import Avatar from "@/components/shared/Avatar";
+import CommentContent from "@/components/comments/CommentContent";
 import ConfirmPrompt from "@/components/shared/ConfirmPrompt";
 import { isTaggable } from "@/lib/mentions";
 import type { HistoryEntry } from "@/lib/parseHistory";
-import { relativeTime } from "@/lib/relativeTime";
 import { useRatingComments, type RatingComment } from "@/lib/useRatingComments";
+import { useExpandedIds } from "@/lib/useExpandedIds";
 
 interface CommentRowProps {
   comment: RatingComment;
@@ -55,28 +53,7 @@ function CommentRow({ comment, taggable, onDelete, onReply, replyLocked, expande
 
   return (
     <li aria-current={highlighted || undefined} className={look}>
-      <div className="flex items-start gap-2.5">
-        <Avatar person={author} className="h-9 w-9 text-lg" />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-1.5">
-            <Link
-              href={`/people/${author.id}`}
-              className="min-w-0 max-w-full truncate font-semibold text-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brick"
-            >
-              {author.username}
-            </Link>
-            {comment.isMine && (
-              <span className="rounded-full bg-brick px-1.5 py-px text-[11px] font-semibold uppercase tracking-[0.08em] text-cream">
-                You
-              </span>
-            )}
-            <time dateTime={comment.createdAt} className="text-[13px] text-ink-soft">
-              {relativeTime(comment.createdAt)}
-            </time>
-          </div>
-          <CommentText body={comment.body} taggable={taggable} />
-        </div>
-      </div>
+      <CommentContent comment={comment} taggable={taggable} />
       <div className="-mb-1 flex flex-wrap items-center gap-1 pl-[34px]">
         <button type="button" aria-label={`Reply to ${author.username}`} disabled={replyLocked} onClick={() => onReply(comment)} className={TEXT_BUTTON}>
           Reply
@@ -138,7 +115,7 @@ function Thread({ ratingId, label, audience, draft, onDraftChange, replyTo, onRe
   const { comments, people, status, error, retry, post, remove } = useRatingComments(ratingId, onCount);
   const [posting, setPosting] = useState(false);
   // Ids of the top comments whose replies are shown.
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const { expanded, toggle, expand } = useExpandedIds();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const taggable = useMemo(() => new Map(people.map((p) => [p.username, p.id])), [people]);
   // Nobody needs to tag themselves, and some older names can't be tagged.
@@ -154,8 +131,8 @@ function Thread({ ratingId, label, audience, draft, onDraftChange, replyTo, onRe
     const parent = comments.find((c) => c.replies.some((r) => r.id === highlightId));
     if (!parent) return;
     highlightShown.current = true;
-    setExpanded((ids) => new Set(ids).add(parent.id));
-  }, [comments, highlightId]);
+    expand(parent.id);
+  }, [comments, highlightId, expand]);
 
   /** The "@name " a reply starts with. Only when answering someone else's reply, and only if they can be tagged here. */
   const prefixFor = (c: RatingComment | null) => (c?.parentId && suggestions.some((p) => p.id === c.author.id) ? `@${c.author.username} ` : "");
@@ -168,15 +145,6 @@ function Thread({ ratingId, label, audience, draft, onDraftChange, replyTo, onRe
     inputRef.current?.focus();
   }
 
-  /** Shows or hides one top comment's replies. */
-  function toggleReplies(id: string) {
-    setExpanded((ids) => {
-      const next = new Set(ids);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
-  }
-
   /** Posts the text as a comment or a reply. Only once saved, the box is cleared and a reply's thread opens. */
   async function submit(body: string) {
     setPosting(true);
@@ -184,7 +152,7 @@ function Thread({ ratingId, label, audience, draft, onDraftChange, replyTo, onRe
     setPosting(false);
     if (!saved) return;
     onDraftChange("");
-    if (target) setExpanded((ids) => new Set(ids).add(target.parentId ?? target.id));
+    if (target) expand(target.parentId ?? target.id);
     onReplyToChange(null);
   }
 
@@ -204,7 +172,7 @@ function Thread({ ratingId, label, audience, draft, onDraftChange, replyTo, onRe
               onReply={changeTarget}
               replyLocked={posting}
               expanded={expanded.has(c.id)}
-              onToggle={() => toggleReplies(c.id)}
+              onToggle={() => toggle(c.id)}
               highlightId={highlightId}
             />
           ))}

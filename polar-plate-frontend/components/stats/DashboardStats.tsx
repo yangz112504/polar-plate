@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { authFetch } from "@/lib/authFetch";
+import { useApiData } from "@/lib/useApiData";
 import { formatLongDate } from "@/lib/menuHeader";
 import { parseStats, type DashboardStatsData } from "@/lib/parseStats";
 import ExportMeals from "./ExportMeals";
@@ -24,30 +23,7 @@ const MIN_VOTES = 3;
  * Shows "Couldn't load stats." if the request fails or the response has the wrong shape.
  */
 function DashboardStats() {
-  const [stats, setStats] = useState<DashboardStatsData | null>(null);
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    // Ignore a response that arrives after the tab was left (the component is gone).
-    let cancelled = false;
-    const load = async () => {
-      let next: DashboardStatsData | null = null;
-      try {
-        const res = await authFetch(`${process.env.NEXT_PUBLIC_FRONTEND_URL}/api/stats/dashboard`);
-        if (res.ok) next = parseStats(await res.json());
-        else console.error(`Stats request failed with status ${res.status}`);
-      } catch (err) {
-        console.error("Error fetching stats:", err);
-      }
-      if (cancelled) return;
-      setStats(next);
-      setFailed(next === null);
-    };
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  const { data: stats, failed } = useApiData<DashboardStatsData>("/api/stats/dashboard", { parse: parseStats });
 
   return (
     // Left-aligned (not centered) so it lines up with the logo and tabs in the header; capped so the table stays readable.

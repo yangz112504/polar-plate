@@ -9,6 +9,7 @@ import type { UserRepository } from "../users/userRepository";
 import { UserAlreadyExistsError } from "../users/userRepository";
 import type { AuthedRequest } from "./authMiddleware";
 import { createLoginLimiters } from "./loginLimiter";
+import { parseOr400 } from "./parseOr400";
 
 const nonEmpty = z.string().min(1);
 const registerBody = z.object({ username: nonEmpty, email: nonEmpty, password: nonEmpty });
@@ -68,18 +69,14 @@ export function createUserRoutes(deps: { auth: AuthService; users: UserRepositor
 
   // Register. Body is validated with zod so objects like {"$ne": null} are rejected as non-strings.
   router.post("/api/users", async (req, res) => {
-    const body = registerBody.safeParse(req.body);
-    if (!body.success) {
-      res.status(400).json({ message: "All fields are required" });
-      return;
-    }
-    const rules = registerRules.safeParse(body.data);
+    const body = parseOr400(registerBody, req.body, { message: "All fields are required" }, res);    if (!body) return;
+    const rules = registerRules.safeParse(body);
     if (!rules.success) {
       res.status(400).json({ message: rules.error.issues[0].message });
       return;
     }
     try {
-      const token = await deps.auth.register(body.data);
+      const token = await deps.auth.register(body);
       res.status(201).json({ message: "Successfully registered", success: true, token });
     } catch (err) {
       if (err instanceof UserAlreadyExistsError) {
@@ -92,13 +89,9 @@ export function createUserRoutes(deps: { auth: AuthService; users: UserRepositor
 
   // Login by username or email.
   router.post("/api/sessions", ...createLoginLimiters(), async (req, res) => {
-    const body = loginBody.safeParse(req.body);
-    if (!body.success) {
-      res.status(400).json({ message: "Username or email and password required" });
-      return;
-    }
+    const body = parseOr400(loginBody, req.body, { message: "Username or email and password required" }, res);    if (!body) return;
     try {
-      const token = await deps.auth.login(body.data);
+      const token = await deps.auth.login(body);
       res.json({ message: "Login successful", success: true, token });
     } catch (err) {
       if (err instanceof LoginError) {
@@ -128,13 +121,9 @@ export function createUserRoutes(deps: { auth: AuthService; users: UserRepositor
 
   // Change username. The token stays valid (only a password change revokes tokens).
   router.patch("/api/users/me", deps.requireAuth, async (req, res) => {
-    const body = renameBody.safeParse(req.body);
-    if (!body.success) {
-      res.status(400).json({ message: USERNAME_MESSAGE });
-      return;
-    }
+    const body = parseOr400(renameBody, req.body, { message: USERNAME_MESSAGE }, res);    if (!body) return;
     try {
-      const user = await deps.users.updateUsername((req as AuthedRequest).user.userId, body.data.username);
+      const user = await deps.users.updateUsername((req as AuthedRequest).user.userId, body.username);
       if (!user) {
         res.status(404).json({ message: "User not found" });
         return;

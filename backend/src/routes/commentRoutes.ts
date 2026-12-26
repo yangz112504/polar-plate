@@ -11,6 +11,7 @@ import { mealKeySchema } from "../meals/mealKeys";
 import { getSchedule } from "../menus/schedule";
 import { callerId } from "./authMiddleware";
 import { createCommentLimiter } from "./commentLimiter";
+import { parseOr400 } from "./parseOr400";
 
 // parentId is the comment being replied to; leave it out for a top comment.
 const postBody = mealKeySchema.extend({ body: commentBody, parentId: z.uuid().optional() });
@@ -68,30 +69,22 @@ export function createCommentRoutes(deps: {
 
   // Today's comments for a hall's meal, newest first, each with its replies (oldest first).
   router.get("/api/comments/:hall/:meal", async (req, res) => {
-    const params = mealKeySchema.safeParse(req.params);
-    if (!params.success) {
-      res.status(400).json({ message: "Invalid hall or meal" });
-      return;
-    }
+    const params = parseOr400(mealKeySchema, req.params, { message: "Invalid hall or meal" }, res);    if (!params) return;
     const me = callerId(req);
     // A read never creates a meal row: no row simply means no comments yet.
-    const rows = await deps.comments.listForMeal(mealIdOf(dayKey(deps.now()), params.data.hall, params.data.meal), me);
+    const rows = await deps.comments.listForMeal(mealIdOf(dayKey(deps.now()), params.hall, params.meal), me);
     res.json({ comments: rows.map((row) => threadJson(row, me)) });
   });
 
   // Delete one of the caller's own comments (its votes go with it).
   router.delete("/api/comments/:commentId", async (req, res) => {
-    const params = commentIdParam.safeParse(req.params);
-    if (!params.success) {
-      res.status(400).json({ message: "Invalid comment id" });
-      return;
-    }
-    const deleted = await deps.comments.deleteOwn(callerId(req), params.data.commentId);
+    const params = parseOr400(commentIdParam, req.params, { message: "Invalid comment id" }, res);    if (!params) return;
+    const deleted = await deps.comments.deleteOwn(callerId(req), params.commentId);
     if (!deleted) {
       res.status(404).json(NOT_FOUND);
       return;
     }
-    res.json({ id: params.data.commentId, deleted: true });
+    res.json({ id: params.commentId, deleted: true });
   });
 
   // Set the caller's vote (1 = up, -1 = down). Idempotent: the client sends the state it wants, not "toggle".
@@ -112,12 +105,8 @@ export function createCommentRoutes(deps: {
 
   // Remove the caller's vote. Harmless if they had none.
   router.delete("/api/comments/:commentId/vote", async (req, res) => {
-    const params = commentIdParam.safeParse(req.params);
-    if (!params.success) {
-      res.status(400).json({ message: "Invalid comment id" });
-      return;
-    }
-    const summary = await deps.comments.removeVote(callerId(req), params.data.commentId);
+    const params = parseOr400(commentIdParam, req.params, { message: "Invalid comment id" }, res);    if (!params) return;
+    const summary = await deps.comments.removeVote(callerId(req), params.commentId);
     if (!summary) {
       res.status(404).json(NOT_FOUND);
       return;

@@ -15,7 +15,6 @@ let app: Express;
 beforeEach(async () => {
   await resetDb(db);
   app = createApp({ db, secretKey: "test-secret" }); // a new app has fresh counters
-  app.set("trust proxy", 1); // lets a test pretend to call from another address, through X-Forwarded-For
   await request(app).post("/api/users").send(alice);
   await request(app).post("/api/users").send(bob);
 });
@@ -49,6 +48,12 @@ describe("login limit per account and address", () => {
   it("doesn't lock the account for another address, so a stranger can't lock you out", async () => {
     await failLogin(10);
     expect((await login(alice, "203.0.113.2")).status).toBe(200);
+  });
+
+  // The host's router adds the real address at the end; anything before it was written by the sender.
+  it("can't be dodged by sending a made-up address along", async () => {
+    for (let i = 0; i < 10; i++) await login({ username: "alice", password: "wrong" }, `198.51.100.${i}, 203.0.113.1`);
+    expect((await login(alice, "198.51.100.99, 203.0.113.1")).status).toBe(429);
   });
 
   it("doesn't lock other accounts on the same address, such as a dorm's wifi", async () => {

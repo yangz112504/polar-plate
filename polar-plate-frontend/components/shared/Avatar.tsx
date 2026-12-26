@@ -10,11 +10,12 @@ function Avatar({ person, className }: { person: Person; className: string }) {
   const { bg, fg } = avatarColors(person.id);
   return (
     <span
+      data-testid="avatar"
       aria-hidden="true"
       style={{ backgroundColor: bg, color: fg }}
       className={`flex flex-none items-center justify-center rounded-full font-heading font-semibold ${className}`}
     >
-      {avatarLetter(person.username)}
+      {avatarLetter(person.username) || "?"}
     </span>
   );
 }

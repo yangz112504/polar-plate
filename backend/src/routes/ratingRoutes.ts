@@ -7,6 +7,7 @@ import { getSchedule } from "../menus/schedule";
 import { noteRule } from "../ratings/noteRule";
 import { InvalidScoreError, type RatingRepository } from "../ratings/ratingRepository";
 import { callerId, type AuthedRequest } from "./authMiddleware";
+import { parseOr400 } from "./parseOr400";
 
 // Hall + meal allow-lists are shared with the comment routes (meals/mealKeys.ts).
 const mealIdParam = z.object({ mealId: z.uuid() });
@@ -81,17 +82,13 @@ export function createRatingRoutes(deps: {
 
   // Save the private note on the caller's own rating, for any day's meal; an empty one removes it.
   router.put("/api/ratings/:mealId/note", async (req, res) => {
-    const params = mealIdParam.safeParse(req.params);
-    if (!params.success) {
-      res.status(400).json({ message: "Invalid meal id" });
-      return;
-    }
+    const params = parseOr400(mealIdParam, req.params, { message: "Invalid meal id" }, res);    if (!params) return;
     const body = noteBody.safeParse(req.body);
     if (!body.success) {
       res.status(400).json({ message: body.error.issues[0].message });
       return;
     }
-    const { mealId } = params.data;
+    const { mealId } = params;
     const { note } = body.data;
     if (!(await deps.ratings.setNote(callerId(req), mealId, note))) {
       res.status(404).json({ message: "You have not rated this meal" });
@@ -102,27 +99,19 @@ export function createRatingRoutes(deps: {
 
   // Delete the caller's own rating for any meal (used by the history menu). Also removes their favorite.
   router.delete("/api/ratings/:mealId", async (req, res) => {
-    const params = mealIdParam.safeParse(req.params);
-    if (!params.success) {
-      res.status(400).json({ message: "Invalid meal id" });
-      return;
-    }
-    const deleted = await deps.ratings.deleteRating(callerId(req), params.data.mealId);
+    const params = parseOr400(mealIdParam, req.params, { message: "Invalid meal id" }, res);    if (!params) return;
+    const deleted = await deps.ratings.deleteRating(callerId(req), params.mealId);
     if (!deleted) {
       res.status(404).json({ message: "You have not rated this meal" });
       return;
     }
-    res.json({ mealId: params.data.mealId, deleted: true });
+    res.json({ mealId: params.mealId, deleted: true });
   });
 
   // The caller's own rating. Declared before the /:hall/:meal routes for clarity.
   router.get("/api/ratings/user", async (req, res) => {
-    const query = mealKeySchema.safeParse(req.query);
-    if (!query.success) {
-      res.status(400).json({ message: "Valid hall and meal required" });
-      return;
-    }
-    const today = mealIdOf(dayKey(deps.now()), query.data.hall, query.data.meal);
+    const query = parseOr400(mealKeySchema, req.query, { message: "Valid hall and meal required" }, res);    if (!query) return;
+    const today = mealIdOf(dayKey(deps.now()), query.hall, query.meal);
     const userRating = await deps.ratings.findUserRating(callerId(req), today);
     res.json({ userRating });
   });
@@ -130,13 +119,9 @@ export function createRatingRoutes(deps: {
   // Everyone's ratings for today's meal, highest first. isMine and isFriend let the page tag the caller's
   // own row ("You") and their friends' ("Friend").
   router.get("/api/ratings/:hall/:meal/all", async (req, res) => {
-    const params = mealKeySchema.safeParse(req.params);
-    if (!params.success) {
-      res.status(400).json({ message: "Invalid hall or meal" });
-      return;
-    }
+    const params = parseOr400(mealKeySchema, req.params, { message: "Invalid hall or meal" }, res);    if (!params) return;
     const me = callerId(req);
-    const rows = await deps.ratings.listRatingsForMeal(mealIdOf(dayKey(deps.now()), params.data.hall, params.data.meal), me);
+    const rows = await deps.ratings.listRatingsForMeal(mealIdOf(dayKey(deps.now()), params.hall, params.meal), me);
     res.json({
       ratings: rows.map((r) => ({
         _id: r.id,
@@ -151,12 +136,8 @@ export function createRatingRoutes(deps: {
 
   // Average and count for today's meal.
   router.get("/api/ratings/:hall/:meal", async (req, res) => {
-    const params = mealKeySchema.safeParse(req.params);
-    if (!params.success) {
-      res.status(400).json({ message: "Invalid hall or meal" });
-      return;
-    }
-    const stats = await deps.ratings.getMealStats(mealIdOf(dayKey(deps.now()), params.data.hall, params.data.meal));
+    const params = parseOr400(mealKeySchema, req.params, { message: "Invalid hall or meal" }, res);    if (!params) return;
+    const stats = await deps.ratings.getMealStats(mealIdOf(dayKey(deps.now()), params.hall, params.meal));
     res.json({ avgRating: formatAverage(stats.average), totalRatings: stats.count });
   });
 

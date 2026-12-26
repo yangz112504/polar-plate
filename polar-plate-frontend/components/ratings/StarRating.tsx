@@ -34,7 +34,6 @@ function StarRating({ activeTab, meal, day, onSubmitSuccess }: StarRatingProps) 
   // 0 = no burst on screen. Each successful save bumps it; used as the burst's `key` so a quick second
   // save restarts the animation instead of being ignored.
   const [burst, setBurst] = useState(0);
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
 
   useEffect(() => {
     setRating(0);
@@ -46,7 +45,7 @@ function StarRating({ activeTab, meal, day, onSubmitSuccess }: StarRatingProps) 
     let cancelled = false;
     const fetchUserRating = async () => {
       try {
-        const res = await authFetch(`${frontEndUrl}/api/ratings/user?hall=${encodeURIComponent(activeTab)}&meal=${encodeURIComponent(meal)}`);
+        const res = await authFetch(`/api/ratings/user?hall=${encodeURIComponent(activeTab)}&meal=${encodeURIComponent(meal)}`);
         const data = await res.json();
         if (!res.ok) throw new Error(data.message);
         // Show the stars if the user already rated this meal.
@@ -60,7 +59,7 @@ function StarRating({ activeTab, meal, day, onSubmitSuccess }: StarRatingProps) 
     return () => {
       cancelled = true;
     };
-  }, [meal, activeTab, day, frontEndUrl]);
+  }, [meal, activeTab, day]);
 
   /** Applies the single/double-click rule for a press on `star`. */
   const handlePress = (star: number) => {
@@ -81,7 +80,7 @@ function StarRating({ activeTab, meal, day, onSubmitSuccess }: StarRatingProps) 
       return;
     }
     try {
-      const res = await authFetch(`${frontEndUrl}/api/ratings`, {
+      const res = await authFetch("/api/ratings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ hall: activeTab, meal, rating }),

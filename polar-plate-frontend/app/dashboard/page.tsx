@@ -1,22 +1,17 @@
 'use client';
 
-import { useRouter } from "next/navigation";
 import withAuth from "@/components/shared/withAuth";
 import DiningHallMenu from "@/components/menu/DiningHallMenu";
 import UserBadge from "@/components/shared/UserBadge";
+import { useLogout } from "@/lib/useLogout";
 
 /** The signed-in home: the menu view, with the account menu in the brick header. */
 function DashboardPage() {
-  const router = useRouter();
-
-  const handleLogout = () => {
-    localStorage.removeItem("authToken");
-    router.replace("/login");
-  };
+  const logout = useLogout();
 
   return (
     <main className="min-h-dvh bg-cream">
-      <DiningHallMenu headerRight={<UserBadge onLogout={handleLogout} />} />
+      <DiningHallMenu headerRight={<UserBadge onLogout={logout} />} />
     </main>
   );
 }

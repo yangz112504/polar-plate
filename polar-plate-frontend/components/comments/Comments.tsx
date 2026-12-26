@@ -1,18 +1,16 @@
 "use client";
 
-import Link from "next/link";
 import { ThumbsDown, ThumbsUp, X } from "lucide-react";
 import { useId, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
-import CommentText from "@/components/comments/CommentText";
+import CommentContent from "@/components/comments/CommentContent";
 import MentionTextarea from "@/components/comments/MentionTextarea";
 import ConfirmPrompt from "@/components/shared/ConfirmPrompt";
-import { avatarColors, avatarLetter } from "@/lib/avatar";
 import { isTaggable } from "@/lib/mentions";
-import { relativeTime } from "@/lib/relativeTime";
 import { findComment, type CommentItem, type CommentThread } from "@/lib/useComments";
+import { useExpandedIds } from "@/lib/useExpandedIds";
 
 /** Longest comment allowed; the server enforces the same limit (backend `MAX_COMMENT_LENGTH`). */
-export const MAX_COMMENT_LENGTH = 500;
+const MAX_COMMENT_LENGTH = 500;
 
 interface CommentsProps {
   /** The shared comment state and actions from `useComments`. */
@@ -176,7 +174,6 @@ interface CommentCardProps {
 function CommentCard({ comment, thread, onReply, replyLocked, expanded = false, onToggle, highlightId, readOnly = false }: CommentCardProps) {
   const [confirming, setConfirming] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const colors = avatarColors(comment.author.id);
   const locked = thread.votePending.has(comment.id);
   // The server says who is really tagged; any other @name stays plain text.
   const taggable = useMemo(() => new Map(comment.mentions?.map((p) => [p.username, p.id])), [comment.mentions]);
@@ -199,35 +196,7 @@ function CommentCard({ comment, thread, onReply, replyLocked, expanded = false, 
 
   return (
     <li aria-current={highlighted || undefined} className={look}>
-      <div className="flex items-start gap-2.5">
-        <span
-          data-testid="avatar"
-          aria-hidden="true"
-          style={{ backgroundColor: colors.bg, color: colors.fg }}
-          className="flex h-9 w-9 flex-none items-center justify-center rounded-full font-heading text-lg font-semibold"
-        >
-          {avatarLetter(comment.author.username) || "?"}
-        </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-x-1.5">
-            <Link
-              href={`/people/${comment.author.id}`}
-              className="min-w-0 max-w-full truncate font-semibold text-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-brick"
-            >
-              {comment.author.username}
-            </Link>
-            {comment.isMine && (
-              <span className="rounded-full bg-brick px-1.5 py-px text-[11px] font-semibold uppercase tracking-[0.08em] text-cream">
-                You
-              </span>
-            )}
-            <time dateTime={comment.createdAt} className="text-[13px] text-ink-soft">
-              {relativeTime(comment.createdAt)}
-            </time>
-          </div>
-          <CommentText body={comment.body} taggable={taggable} />
-        </div>
-      </div>
+      <CommentContent comment={comment} taggable={taggable} />
       {!readOnly && (
         <div className="-mb-1 mt-1 flex flex-wrap items-center gap-1 pl-[46px]">
           {/* Locked while this comment's vote is being saved (aria-busy tells screen readers why they're disabled). */}
@@ -289,7 +258,7 @@ function Comments({ thread, threadId, highlightId, readOnly = false }: CommentsP
   const [posting, setPosting] = useState(false);
   const [replyTo, setReplyTo] = useState<CommentItem | null>(null);
   // Ids of the top comments whose replies are shown.
-  const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  const { expanded, toggle, expand } = useExpandedIds();
   const inputRef = useRef<HTMLTextAreaElement>(null);
   // Only a comment still on screen can be replied to: it may have been deleted, or belong to the hall or
   // meal the user just left. Derived on each render, so there is no second state to keep in sync.
@@ -309,15 +278,6 @@ function Comments({ thread, threadId, highlightId, readOnly = false }: CommentsP
     inputRef.current?.focus();
   }
 
-  /** Shows or hides one top comment's replies. */
-  function toggleReplies(id: string) {
-    setExpanded((ids) => {
-      const next = new Set(ids);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
-  }
-
   /**
    * Posts the draft as a comment or a reply. Once saved, the box is cleared, and after a reply its thread
    * opens so the user sees it. If it fails, the draft and the reply target stay.
@@ -329,7 +289,7 @@ function Comments({ thread, threadId, highlightId, readOnly = false }: CommentsP
     if (!saved) return;
     setText("");
     if (target) {
-      setExpanded((ids) => new Set(ids).add(target.parentId ?? target.id));
+      expand(target.parentId ?? target.id);
       setReplyTo(null);
     }
   }
@@ -350,7 +310,7 @@ function Comments({ thread, threadId, highlightId, readOnly = false }: CommentsP
           onReply={changeTarget}
           replyLocked={posting}
           expanded={threadId !== undefined || expanded.has(c.id)}
-          onToggle={threadId === undefined ? () => toggleReplies(c.id) : undefined}
+          onToggle={threadId === undefined ? () => toggle(c.id) : undefined}
           highlightId={highlightId}
           readOnly={readOnly}
         />
@@ -377,7 +337,7 @@ function Comments({ thread, threadId, highlightId, readOnly = false }: CommentsP
             replyingTo={target?.author.username ?? null}
             onCancelReply={() => changeTarget(null)}
             onPost={submitDraft}
-          posting={posting}
+            posting={posting}
             inputRef={inputRef}
           />
         </div>

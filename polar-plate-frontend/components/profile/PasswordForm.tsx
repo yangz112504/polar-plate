@@ -6,6 +6,8 @@ import { z } from "zod";
 import ConfirmPrompt from "@/components/shared/ConfirmPrompt";
 import { passwordSchema } from "@/lib/credentialRules";
 import { authFetch } from "@/lib/authFetch";
+import ErrorNote from "@/components/shared/ErrorNote";
+import PrimaryButton from "@/components/shared/PrimaryButton";
 
 const schema = z
   .object({
@@ -42,7 +44,6 @@ function PasswordForm() {
   // The validated values waiting for the user's Confirm; null when not asking.
   const [pending, setPending] = useState<{ currentPassword: string; newPassword: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
   const { register, handleSubmit, reset, setFocus, formState: { errors } } = useForm<Values>({
     resolver: zodResolver(schema),
   });
@@ -59,7 +60,7 @@ function PasswordForm() {
     setBusy(true);
     setServerError(null);
     try {
-      const res = await authFetch(`${frontEndUrl}/api/users/me/password`, {
+      const res = await authFetch("/api/users/me/password", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(pending),
@@ -113,9 +114,9 @@ function PasswordForm() {
       <p className="text-xs text-ink-soft">Use 8 or more characters. Changing it logs you out on your other devices.</p>
 
       {serverError && (
-        <p role="alert" className="rounded-md border border-red-200 bg-red-100 p-2 text-sm text-red-700">
+        <ErrorNote>
           {serverError}
-        </p>
+        </ErrorNote>
       )}
 
       {pending !== null ? (
@@ -123,13 +124,10 @@ function PasswordForm() {
           Change your password? You will be logged out on your other devices.
         </ConfirmPrompt>
       ) : (
-        <button
-          type="submit"
-          className="min-h-11 cursor-pointer rounded-md bg-brick px-5 font-medium text-cream transition-colors duration-300
-                     hover:bg-brick-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brick"
+        <PrimaryButton
         >
           Change password
-        </button>
+        </PrimaryButton>
       )}
     </form>
   );

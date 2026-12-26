@@ -1,6 +1,6 @@
-import { X } from "lucide-react";
 import { useId } from "react";
 import { useModalDialog } from "@/lib/useModalDialog";
+import DialogHeader from "@/components/shared/DialogHeader";
 
 /** What to tap on each kind of phone, and the browser that can always do it. */
 const GUIDES = {
@@ -41,20 +41,7 @@ function InstallStepsDialog({ phone, onClose }: InstallStepsDialogProps) {
       className="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-sm overflow-y-auto rounded-2xl bg-cream-light p-0 text-ink
                  shadow-[0_8px_32px_rgba(35,31,32,0.3)] backdrop:bg-ink/50"
     >
-      <div className="flex items-center justify-between border-b border-line py-1 pl-4 pr-2">
-        <h2 id={titleId} className="text-xl font-semibold text-brick">
-          Add to Home Screen
-        </h2>
-        <button
-          type="button"
-          aria-label="Close steps"
-          onClick={onClose}
-          className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink-soft transition-colors
-                     hover:bg-panel focus-visible:outline-2 focus-visible:outline-brick"
-        >
-          <X aria-hidden="true" className="h-5 w-5" />
-        </button>
-      </div>
+      <DialogHeader title="Add to Home Screen" titleId={titleId} closeLabel="Close steps" onClose={onClose} />
       <div className="p-4 text-base">
         <ol className="list-decimal space-y-2.5 pl-6 marker:font-semibold marker:text-brick">
           {steps.map((step) => (

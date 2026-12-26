@@ -16,6 +16,7 @@ import { mainDishes } from "@/lib/mainDishes";
 import { parseMenu, type MenuMap } from "@/lib/parseMenu";
 import { useComments } from "@/lib/useComments";
 import { useSchedule } from "@/lib/useSchedule";
+import { API_URL } from "@/lib/apiUrl";
 import { authFetch } from "@/lib/authFetch";
 
 const HALLS = ["Thorne", "Moulton"];
@@ -55,7 +56,6 @@ interface DiningHallMenuProps {
  * every meal, so the hall tabs hide too). The hall and meal picks live here, so they survive the switch.
  */
 function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
   const [hall, setHall] = useState(HALLS[0]);
   // null means "use the server's default meal"; set when the user picks a tab.
   const [pickedMeal, setPickedMeal] = useState<string | null>(null);
@@ -86,7 +86,7 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
     setPickedMeal(null);
     setRefreshKey((k) => k + 1);
   }, []);
-  const { schedule, failed: scheduleFailed } = useSchedule(frontEndUrl, handleNewDay);
+  const { schedule, failed: scheduleFailed } = useSchedule(API_URL, handleNewDay);
 
   const meal = schedule ? (pickedMeal && schedule.meals.includes(pickedMeal) ? pickedMeal : schedule.defaultMeal) : null;
   // The comment thread for today's meal, shown in the comments sheet (phone: bottom sheet, desktop: right
@@ -110,7 +110,7 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
       setMenuLoading(true);
       setMenuMap(EMPTY_MENU);
       try {
-        const res = await fetch(`${frontEndUrl}/api/menus/${encodeURIComponent(currentMeal)}`);
+        const res = await fetch(`${API_URL}/api/menus/${encodeURIComponent(currentMeal)}`);
         // Read the body even on errors: the backend says which hall failed and why (for developers).
         const data = await res.json();
         if (data.errors) console.error("Menu errors by hall:", data.errors);
@@ -126,14 +126,14 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
     return () => {
       cancelled = true;
     };
-  }, [meal, day, frontEndUrl]);
+  }, [meal, day]);
 
   /** Loads today's average and vote count for the selected hall and meal (the server picks the day). */
   const fetchRatings = useCallback(async () => {
     if (!meal) return;
     const requestId = ++ratingsRequestId.current;
     try {
-      const res = await authFetch(`${frontEndUrl}/api/ratings/${encodeURIComponent(hall)}/${encodeURIComponent(meal)}`);
+      const res = await authFetch(`/api/ratings/${encodeURIComponent(hall)}/${encodeURIComponent(meal)}`);
       const data = await res.json();
       if (!res.ok) throw new Error(data.message);
       // A newer request started while this one was in flight (e.g. the user switched tabs): drop this result.
@@ -145,7 +145,7 @@ function DiningHallMenu({ headerRight }: DiningHallMenuProps) {
       if (requestId === ratingsRequestId.current) setRatingsFailed(true);
       console.error("Error fetching ratings:", err instanceof Error ? err.message : err);
     }
-  }, [meal, hall, frontEndUrl]);
+  }, [meal, hall]);
 
   useEffect(() => {
     setAverage(0);

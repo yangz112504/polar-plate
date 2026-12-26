@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { toast } from "react-toastify";
 import { authFetch } from "@/lib/authFetch";
+import ErrorNote from "@/components/shared/ErrorNote";
+import PrimaryButton from "@/components/shared/PrimaryButton";
 
 /** Longest bio, counted after trimming. The server and the database enforce the same limit. */
 const BIO_MAX = 160;
@@ -21,7 +23,6 @@ function BioForm({ currentBio, onChanged }: BioFormProps) {
   const [text, setText] = useState(currentBio ?? "");
   const [busy, setBusy] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
   const bio = text.trim();
   const tooLong = bio.length > BIO_MAX;
 
@@ -31,7 +32,7 @@ function BioForm({ currentBio, onChanged }: BioFormProps) {
     setBusy(true);
     setServerError(null);
     try {
-      const res = await authFetch(`${frontEndUrl}/api/users/me/bio`, {
+      const res = await authFetch("/api/users/me/bio", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ bio }),
@@ -75,19 +76,15 @@ function BioForm({ currentBio, onChanged }: BioFormProps) {
         </div>
       </div>
       {serverError && (
-        <p role="alert" className="rounded-md border border-red-200 bg-red-100 p-2 text-sm text-red-700">
+        <ErrorNote>
           {serverError}
-        </p>
+        </ErrorNote>
       )}
-      <button
-        type="submit"
+      <PrimaryButton
         disabled={busy || tooLong || bio === (currentBio ?? "")}
-        className="min-h-11 cursor-pointer rounded-md bg-brick px-5 font-medium text-cream transition-colors duration-300
-                   hover:bg-brick-dark disabled:cursor-not-allowed disabled:opacity-60
-                   focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brick"
       >
         Save bio
-      </button>
+      </PrimaryButton>
     </form>
   );
 }

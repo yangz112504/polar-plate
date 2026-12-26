@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import FriendButton from "@/components/people/FriendButton";
 import Avatar from "@/components/shared/Avatar";
-import { authFetch } from "@/lib/authFetch";
+import { useApiData } from "@/lib/useApiData";
 import type { Person } from "@/lib/usePeopleSearch";
 
 /**
@@ -14,33 +14,16 @@ import type { Person } from "@/lib/usePeopleSearch";
  * Side effects: GET /api/friends when it appears.
  * @param onAnswered Called after a request was accepted or declined on the server.
  * @param onLoaded Called once the list is on screen, with the server's time when it read it. Must be stable
- *        (e.g. a state setter): a new function would load the list again.
+ *        (e.g. a state setter): a new function would be called again.
  */
 function FriendRequests({ onAnswered, onLoaded }: { onAnswered: () => void; onLoaded: (asOf: string) => void }) {
-  const [requests, setRequests] = useState<Person[]>([]);
-  const [failed, setFailed] = useState(false);
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
+  const { data, failed, setData } = useApiData<{ incoming: Person[]; asOf: string }>("/api/friends");
+  const requests = data?.incoming ?? [];
+  const asOf = data?.asOf;
 
   useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      try {
-        const res = await authFetch(`${frontEndUrl}/api/friends`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (cancelled) return;
-        setRequests(data.incoming);
-        onLoaded(data.asOf);
-      } catch (err) {
-        console.error("Error loading friend requests:", err instanceof Error ? err.message : err);
-        if (!cancelled) setFailed(true);
-      }
-    }
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [frontEndUrl, onLoaded]);
+    if (asOf) onLoaded(asOf);
+  }, [asOf, onLoaded]);
 
   if (failed) return <p className="text-ink-soft">Couldn&apos;t load your friend requests.</p>;
   if (requests.length === 0) return null;
@@ -69,7 +52,7 @@ function FriendRequests({ onAnswered, onLoaded }: { onAnswered: () => void; onLo
               relation="incoming"
               onChanged={() => {
                 // From the latest list, because two answers can be on their way at once.
-                setRequests((current) => current.filter((r) => r.id !== p.id));
+                setData((current) => current && { ...current, incoming: current.incoming.filter((r) => r.id !== p.id) });
                 onAnswered();
               }}
             />

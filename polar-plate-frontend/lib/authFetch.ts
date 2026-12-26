@@ -1,4 +1,5 @@
 import { jwtDecode } from "jwt-decode";
+import { API_URL } from "@/lib/apiUrl";
 import { loginPathFromHere } from "@/lib/returnPath";
 
 /**
@@ -28,15 +29,15 @@ function sameUser(a: string, b: string): boolean {
  * is saved here, unless the saved token changed meanwhile (logged out, or a new password)
  * or the new one belongs to somebody else. Answers never come from or go to the browser's cache, which doesn't
  * know users apart.
- * @param input The URL to request.
+ * @param path The API path to request, e.g. "/api/friends"; the backend's address is added here.
  * @param init Normal fetch options; any `Authorization` header or `cache` option passed here is replaced.
  * @returns The response (also on 403, right before the redirect starts).
  * @throws Whatever `fetch` throws (e.g. a network failure); the token is kept in that case.
  * Side effects: reads and may replace or remove `authToken` in localStorage; may navigate to /login.
  */
-export async function authFetch(input: string, init: RequestInit = {}): Promise<Response> {
+export async function authFetch(path: string, init: RequestInit = {}): Promise<Response> {
   const token = localStorage.getItem("authToken");
-  const res = await fetch(input, {
+  const res = await fetch(`${API_URL}${path}`, {
     ...init,
     cache: "no-store",
     headers: { ...(init.headers as Record<string, string> | undefined), Authorization: `Bearer ${token}` },

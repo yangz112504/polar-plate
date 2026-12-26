@@ -7,8 +7,8 @@ import { toast } from "react-toastify";
 import ConfirmPrompt from "@/components/shared/ConfirmPrompt";
 import { formatShortDate } from "@/components/stats/format";
 import { authFetch } from "@/lib/authFetch";
-import { avatarColors, avatarLetter } from "@/lib/avatar";
 import { relativeTime } from "@/lib/relativeTime";
+import Avatar from "@/components/shared/Avatar";
 
 /** One message as GET /api/messages returns it. */
 type Message = {
@@ -57,13 +57,12 @@ function MessageList({ onLoaded }: { onLoaded?: (asOf: string) => void }) {
   // The server's time when it read the first page. "Clear all" sends it, so what arrived since then is kept.
   const [asOf, setAsOf] = useState("");
   const [clearAll, setClearAll] = useState<"idle" | "asking" | "sending">("idle");
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
 
   useEffect(() => {
     let cancelled = false;
     async function load() {
       try {
-        const res = await authFetch(`${frontEndUrl}/api/messages`);
+        const res = await authFetch("/api/messages");
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         if (cancelled) return;
@@ -80,13 +79,13 @@ function MessageList({ onLoaded }: { onLoaded?: (asOf: string) => void }) {
     return () => {
       cancelled = true;
     };
-  }, [frontEndUrl, onLoaded]);
+  }, [onLoaded]);
 
   /** Loads the next older page and adds it below. The button is disabled meanwhile, so a page can't load twice. */
   async function showOlder(before: string) {
     setOlder("loading");
     try {
-      const res = await authFetch(`${frontEndUrl}/api/messages?before=${encodeURIComponent(before)}`);
+      const res = await authFetch(`/api/messages?before=${encodeURIComponent(before)}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data = await res.json();
       setMessages((shown) => [...(shown ?? []), ...data.messages]);
@@ -101,7 +100,7 @@ function MessageList({ onLoaded }: { onLoaded?: (asOf: string) => void }) {
   /** Deletes one notification. A 404 means it was already gone (e.g. deleted in another tab), so the row goes too. */
   async function deleteOne(id: string) {
     try {
-      const res = await authFetch(`${frontEndUrl}/api/messages/${id}`, { method: "DELETE" });
+      const res = await authFetch(`/api/messages/${id}`, { method: "DELETE" });
       if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
       // From the latest list, because two can be deleted at once.
       setMessages((shown) => shown && shown.filter((m) => m.id !== id));
@@ -115,7 +114,7 @@ function MessageList({ onLoaded }: { onLoaded?: (asOf: string) => void }) {
   async function deleteAll() {
     setClearAll("sending");
     try {
-      const res = await authFetch(`${frontEndUrl}/api/messages?upTo=${encodeURIComponent(asOf)}`, { method: "DELETE" });
+      const res = await authFetch(`/api/messages?upTo=${encodeURIComponent(asOf)}`, { method: "DELETE" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setMessages([]);
       setNextCursor(null);
@@ -166,7 +165,6 @@ function MessageList({ onLoaded }: { onLoaded?: (asOf: string) => void }) {
       )}
       <ul className="grid gap-2.5">
         {messages.map((m) => {
-          const colors = avatarColors(m.from.id);
           return (
             <li key={m.id} className="relative">
               <Link
@@ -175,13 +173,7 @@ function MessageList({ onLoaded }: { onLoaded?: (asOf: string) => void }) {
                             focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brick
                             ${m.read ? "bg-cream-light" : "border-l-4 border-l-brick bg-white"}`}
               >
-                <span
-                  aria-hidden="true"
-                  style={{ backgroundColor: colors.bg, color: colors.fg }}
-                  className="flex h-9 w-9 flex-none items-center justify-center rounded-full font-heading text-lg font-semibold"
-                >
-                  {avatarLetter(m.from.username)}
-                </span>
+                <Avatar person={m.from} className="h-9 w-9 text-lg" />
                 <span className="min-w-0 flex-1">
                   <span className="flex items-start justify-between gap-2">
                     <span className="min-w-0 [overflow-wrap:anywhere]">

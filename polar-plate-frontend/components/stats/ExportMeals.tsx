@@ -55,7 +55,7 @@ function ExportMeals({ currentWeek }: { currentWeek: string }) {
     setExporting(true);
     setFailed(false);
     try {
-      const res = await authFetch(`${process.env.NEXT_PUBLIC_FRONTEND_URL}/api/stats/export?week=${week}`);
+      const res = await authFetch(`/api/stats/export?week=${week}`);
       if (!res.ok) throw new Error(`Export failed with status ${res.status}`);
       saveFile(await res.blob(), `polar-plate-meals-${week}.csv`);
     } catch (err) {

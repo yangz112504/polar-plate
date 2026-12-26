@@ -2,8 +2,8 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { authFetch } from "@/lib/authFetch";
-import { avatarColors, avatarLetter } from "@/lib/avatar";
 import { findActiveMention, insertMention, type ActiveMention } from "@/lib/mentions";
+import Avatar from "@/components/shared/Avatar";
 
 /** How long typing must pause before a search is sent. */
 const DEBOUNCE_MS = 200;
@@ -48,7 +48,6 @@ function MentionTextarea({ value, onChange, inputRef, label, placeholder, readOn
   const listId = useId();
   // Where the caret must go once React has put an inserted name into the textarea.
   const caretAfterInsert = useRef<number | null>(null);
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
   const query = mention?.query;
 
   useEffect(() => {
@@ -66,7 +65,7 @@ function MentionTextarea({ value, onChange, inputRef, label, placeholder, readOn
     const timer = setTimeout(async () => {
       let found: Person[] = [];
       try {
-        const res = await authFetch(`${frontEndUrl}/api/users/search?q=${encodeURIComponent(query)}`);
+        const res = await authFetch(`/api/users/search?q=${encodeURIComponent(query)}`);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         found = (await res.json()).users;
       } catch (err) {
@@ -80,7 +79,7 @@ function MentionTextarea({ value, onChange, inputRef, label, placeholder, readOn
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query, candidates, frontEndUrl]);
+  }, [query, candidates]);
 
   // React moves the caret to the end when it sets a new value, so put it back behind the inserted name.
   // A layout effect runs before the browser paints, so the caret never visibly jumps.
@@ -134,7 +133,6 @@ function MentionTextarea({ value, onChange, inputRef, label, placeholder, readOn
           className="absolute inset-x-0 bottom-full z-10 mb-2 overflow-hidden rounded-xl border border-line bg-white py-1 shadow-[0_4px_14px_rgba(35,31,32,0.2)]"
         >
           {shown.map((person, i) => {
-            const colors = avatarColors(person.id);
             return (
               <li
                 key={person.id}
@@ -146,13 +144,7 @@ function MentionTextarea({ value, onChange, inputRef, label, placeholder, readOn
                 onClick={() => pick(person)}
                 className={`flex min-h-11 cursor-pointer items-center gap-2.5 px-3 text-[15px] font-medium text-ink ${i === index ? "bg-panel" : "hover:bg-panel"}`}
               >
-                <span
-                  aria-hidden="true"
-                  style={{ backgroundColor: colors.bg, color: colors.fg }}
-                  className="flex h-7 w-7 flex-none items-center justify-center rounded-full font-heading text-sm font-semibold"
-                >
-                  {avatarLetter(person.username)}
-                </span>
+                <Avatar person={person} className="h-7 w-7 text-sm" />
                 <span className="min-w-0 truncate">{person.username}</span>
               </li>
             );

@@ -12,6 +12,7 @@ import RatingGroup from "@/components/ratings/RatingGroup";
 import { authFetch } from "@/lib/authFetch";
 import { groupByDay } from "@/lib/groupByDay";
 import { parseHistory, type HistoryEntry, type HistoryPage } from "@/lib/parseHistory";
+import ErrorNote from "@/components/shared/ErrorNote";
 
 /** Ratings per page. */
 export const PAGE_SIZE = 20;
@@ -123,7 +124,6 @@ function HistoryRow(props: HistoryRowProps) {
  *        favorites), so the page can refresh what depends on ratings, like the streak card.
  */
 function RatingHistory({ onRatingDeleted }: { onRatingDeleted?: () => void } = {}) {
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
   const [sort, setSort] = useState<Sort>("newest");
   const [page, setPage] = useState(0);
   // `sort` and `page` say what these entries are. They lag behind the ones just picked until the answer arrives.
@@ -145,7 +145,7 @@ function RatingHistory({ onRatingDeleted }: { onRatingDeleted?: () => void } = {
     async function load() {
       try {
         const res = await authFetch(
-          `${frontEndUrl}/api/users/me/history?sort=${sort}&limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`,
+          `/api/users/me/history?sort=${sort}&limit=${PAGE_SIZE}&offset=${page * PAGE_SIZE}`,
         );
         const body = await res.json();
         if (!res.ok) throw new Error(body.message || `HTTP error! status ${res.status}`);
@@ -166,7 +166,7 @@ function RatingHistory({ onRatingDeleted }: { onRatingDeleted?: () => void } = {
     return () => {
       cancelled = true;
     };
-  }, [frontEndUrl, sort, page, reloadKey]);
+  }, [sort, page, reloadKey]);
 
   /**
    * Sends one change for a meal (pin, unpin or delete), then re-fetches the page so the order and favorites
@@ -181,7 +181,7 @@ function RatingHistory({ onRatingDeleted }: { onRatingDeleted?: () => void } = {
     async (mealId: string, path: string, method: "PUT" | "DELETE"): Promise<boolean> => {
       setBusyIds((ids) => new Set(ids).add(mealId));
       try {
-        const res = await authFetch(`${frontEndUrl}${path}`, { method });
+        const res = await authFetch(`${path}`, { method });
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
           toast.error(body.message || "Something went wrong. Please try again.", ERROR_TOAST);
@@ -203,7 +203,7 @@ function RatingHistory({ onRatingDeleted }: { onRatingDeleted?: () => void } = {
         setConfirmFor((open) => (open === mealId ? null : open));
       }
     },
-    [frontEndUrl],
+    [],
   );
 
   /**
@@ -238,9 +238,9 @@ function RatingHistory({ onRatingDeleted }: { onRatingDeleted?: () => void } = {
 
   if (loadFailed && data === null) {
     return (
-      <p role="alert" className="rounded-md border border-red-200 bg-red-100 p-2 text-sm text-red-700">
+      <ErrorNote>
         Could not load your history. Please refresh the page.
-      </p>
+      </ErrorNote>
     );
   }
   if (data === null) return <p role="status" className="text-ink-soft">Loading your history…</p>;

@@ -2,6 +2,7 @@ import { Router, type RequestHandler } from "express";
 import { z } from "zod";
 import type { NotificationRepository } from "../notifications/notificationRepository";
 import { callerId } from "./authMiddleware";
+import { parseOr400 } from "./parseOr400";
 
 const seenBody = z.object({ upTo: z.iso.datetime() });
 
@@ -17,12 +18,8 @@ export function createNotificationRoutes(deps: { notifications: NotificationRepo
   // Everything up to `upTo` was seen. That is the `asOf` of the lists the page showed, not "now", so what arrived
   // in between still counts as new. Idempotent.
   router.put("/api/notifications/seen", deps.requireAuth, async (req, res) => {
-    const body = seenBody.safeParse(req.body);
-    if (!body.success) {
-      res.status(400).json({ message: "upTo must be an ISO 8601 time" });
-      return;
-    }
-    await deps.notifications.markSeen(callerId(req), body.data.upTo);
+    const body = parseOr400(seenBody, req.body, { message: "upTo must be an ISO 8601 time" }, res);    if (!body) return;
+    await deps.notifications.markSeen(callerId(req), body.upTo);
     res.status(204).end();
   });
 

@@ -37,7 +37,6 @@ function FriendButton({ person, relation, onChanged, inlineErrors = false }: Fri
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null); // only used with inlineErrors
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
 
   /**
    * Shows a failure where the user can see it: under the button, or as a toast.
@@ -59,7 +58,7 @@ function FriendButton({ person, relation, onChanged, inlineErrors = false }: Fri
     setError(null);
     const query = method === "DELETE" ? `?expect=${relation}` : "";
     try {
-      const res = await authFetch(`${frontEndUrl}/api/friends/${person.id}${suffix}${query}`, { method });
+      const res = await authFetch(`/api/friends/${person.id}${suffix}${query}`, { method });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) showError(body.message || "Something went wrong. Please try again.");
       if (res.ok || (res.status === 409 && body.relation)) onChanged(body.relation);

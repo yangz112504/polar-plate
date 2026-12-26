@@ -7,6 +7,7 @@ import type { FriendRepository } from "../friends/friendRepository";
 import type { RatingComment, RatingCommentRepository } from "../ratings/ratingCommentRepository";
 import { callerId } from "./authMiddleware";
 import { createCommentLimiter } from "./commentLimiter";
+import { parseOr400 } from "./parseOr400";
 
 const ratingIdParam = z.object({ ratingId: z.uuid() });
 const commentIdParam = z.object({ commentId: z.uuid() });
@@ -55,12 +56,8 @@ export function createRatingCommentRoutes(deps: {
 
   // The comments on one rating with their replies, oldest first, and `people`: who can read them and so be tagged.
   router.get("/api/rating-comments/:ratingId", async (req, res) => {
-    const params = ratingIdParam.safeParse(req.params);
-    if (!params.success) {
-      res.status(400).json({ message: "Invalid rating id" });
-      return;
-    }
-    const { ratingId } = params.data;
+    const params = parseOr400(ratingIdParam, req.params, { message: "Invalid rating id" }, res);    if (!params) return;
+    const { ratingId } = params;
     const me = callerId(req);
     // Sent together so the wait is one round trip instead of three. The comments and names are private: nothing of
     // them may be sent before the check below.
@@ -109,12 +106,8 @@ export function createRatingCommentRoutes(deps: {
 
   // Delete your own comment, or any comment on your own rating.
   router.delete("/api/rating-comments/:commentId", async (req, res) => {
-    const params = commentIdParam.safeParse(req.params);
-    if (!params.success) {
-      res.status(400).json({ message: "Invalid comment id" });
-      return;
-    }
-    const { commentId } = params.data;
+    const params = parseOr400(commentIdParam, req.params, { message: "Invalid comment id" }, res);    if (!params) return;
+    const { commentId } = params;
     const me = callerId(req);
     const people = await deps.ratingComments.findCommentPeople(commentId);
     // An author who was unfriended has lost access, also to their own comments; the owner can still delete them.

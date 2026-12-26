@@ -36,7 +36,6 @@ export function useMessageThread(messageId: string, onRead: () => void) {
   const [status, setStatus] = useState<"loading" | "ready" | "missing" | "failed">("loading");
   const [info, setInfo] = useState<MessageInfo | null>(null);
   const [rated, setRated] = useState<RatedInfo | null>(null);
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
   const { setComments, setError, ...actions } = useCommentActions(info?.meal.hall ?? "", info?.meal.meal ?? "", messageId);
   // Kept in a ref so that a parent passing a new function on every render doesn't reload the thread.
   const onReadRef = useRef(onRead);
@@ -46,7 +45,7 @@ export function useMessageThread(messageId: string, onRead: () => void) {
 
   useEffect(() => {
     let cancelled = false;
-    const url = `${frontEndUrl}/api/messages/${encodeURIComponent(messageId)}`;
+    const url = `/api/messages/${encodeURIComponent(messageId)}`;
     setStatus("loading");
     setInfo(null);
     setRated(null);
@@ -97,7 +96,7 @@ export function useMessageThread(messageId: string, onRead: () => void) {
     return () => {
       cancelled = true;
     };
-  }, [messageId, frontEndUrl, setComments, setError]);
+  }, [messageId, setComments, setError]);
 
   const thread: CommentThread = { ...actions, loading: status === "loading", loadFailed: status === "failed" };
   return { status, info, rated, thread };

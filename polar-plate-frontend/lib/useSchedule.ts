@@ -18,7 +18,7 @@ export interface Schedule {
  * @returns The schedule (null until loaded) and whether loading failed so far.
  */
 export function useSchedule(
-  baseUrl: string | undefined,
+  baseUrl: string,
   onNewDay: () => void,
 ): { schedule: Schedule | null; failed: boolean } {
   const [schedule, setSchedule] = useState<Schedule | null>(null);

@@ -6,6 +6,12 @@ import * as schema from "./schema";
 export type Db = ReturnType<typeof drizzle<typeof schema>>;
 
 /**
+ * Most connections one server opens. Supabase's session pooler allows few in total, and a new release, the old one
+ * and a laptop can all be connected at once (SystemDesign.md #62).
+ */
+const MAX_CONNECTIONS = 5;
+
+/**
  * Turns on *prepared statements* for every query sent through `sql.unsafe`, which is what Drizzle uses. Postgres then
  * remembers each query per connection, so from the second time on it costs one trip instead of two (describe, then
  * run). Drizzle passes `prepare: false` with every query, so a normal driver option can't change it: `prepare: true`
@@ -26,7 +32,7 @@ function rememberQueries(sql: postgres.Sql): void {
  * @returns `db` for queries and `close` to end the pool.
  */
 export function createDb(url: string): { db: Db; close: () => Promise<void> } {
-  const sql = postgres(url);
+  const sql = postgres(url, { max: MAX_CONNECTIONS });
   rememberQueries(sql);
   return { db: drizzle(sql, { schema }), close: () => sql.end() };
 }

@@ -86,7 +86,6 @@ function AllRatings({ hall, meal, refreshKey }: AllRatingsProps) {
   const [failedFor, setFailedFor] = useState<string | null>(null);
   const current = `${hall}/${meal}`;
   const failed = failedFor === current && loadedFor !== current;
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
 
   useEffect(() => {
     // Ignore a response for a hall/meal the user has already left.
@@ -95,7 +94,7 @@ function AllRatings({ hall, meal, refreshKey }: AllRatingsProps) {
     const fetchRatings = async () => {
       setFailedFor(null);
       try {
-        const res = await authFetch(`${frontEndUrl}/api/ratings/${encodeURIComponent(hall)}/${encodeURIComponent(meal)}/all`);
+        const res = await authFetch(`/api/ratings/${encodeURIComponent(hall)}/${encodeURIComponent(meal)}/all`);
         const data = await res.json();
         if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
         if (cancelled) return;
@@ -111,7 +110,7 @@ function AllRatings({ hall, meal, refreshKey }: AllRatingsProps) {
     return () => {
       cancelled = true;
     };
-  }, [hall, meal, refreshKey, frontEndUrl]);
+  }, [hall, meal, refreshKey]);
 
   return (
     <section className="min-h-full rounded-md border border-line bg-cream-light p-3">

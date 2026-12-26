@@ -1,13 +1,14 @@
 "use client";
 
-import { Search, X } from "lucide-react";
+import { Search } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import FriendButton from "@/components/people/FriendButton";
 import Avatar from "@/components/shared/Avatar";
-import { authFetch } from "@/lib/authFetch";
+import { useApiData } from "@/lib/useApiData";
 import { useModalDialog } from "@/lib/useModalDialog";
 import type { Person } from "@/lib/usePeopleSearch";
+import DialogHeader from "@/components/shared/DialogHeader";
 
 interface FriendListBodyProps {
   friends: Person[];
@@ -101,34 +102,13 @@ interface FriendsDialogProps {
  * Side effects: GET /api/users/:userId/friends when it opens, so the list is fresh every time.
  */
 function FriendsDialog({ userId, isOwn, onClose, onUnfriended }: FriendsDialogProps) {
-  const [friends, setFriends] = useState<Person[] | null>(null); // null until loaded
-  const [failed, setFailed] = useState(false);
+  const { data, failed, setData } = useApiData<{ friends: Person[] }>(`/api/users/${userId}/friends`);
   const dialogProps = useModalDialog(onClose);
   const titleId = useId();
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
-
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      try {
-        const res = await authFetch(`${frontEndUrl}/api/users/${userId}/friends`);
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const data = await res.json();
-        if (!cancelled) setFriends(data.friends);
-      } catch (err) {
-        console.error("Error loading friends:", err instanceof Error ? err.message : err);
-        if (!cancelled) setFailed(true);
-      }
-    }
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, frontEndUrl]);
 
   /** Takes someone off the list. Uses the latest list, because two people can be removed at once. */
   function remove(person: Person) {
-    setFriends((current) => current && current.filter((f) => f.id !== person.id));
+    setData((current) => current && { friends: current.friends.filter((f) => f.id !== person.id) });
     onUnfriended();
   }
 
@@ -140,22 +120,9 @@ function FriendsDialog({ userId, isOwn, onClose, onUnfriended }: FriendsDialogPr
       className="m-auto flex h-[min(32rem,85dvh)] w-[calc(100%-2rem)] max-w-md flex-col overflow-hidden rounded-2xl bg-cream-light p-0
                  text-ink shadow-[0_8px_32px_rgba(35,31,32,0.3)] backdrop:bg-ink/50"
     >
-      <div className="flex flex-none items-center justify-between border-b border-line py-1 pl-4 pr-2">
-        <h2 id={titleId} className="text-xl font-semibold text-brick">
-          Friends
-        </h2>
-        <button
-          type="button"
-          aria-label="Close friends"
-          onClick={onClose}
-          className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full text-ink-soft transition-colors
-                     hover:bg-panel focus-visible:outline-2 focus-visible:outline-brick"
-        >
-          <X aria-hidden="true" className="h-5 w-5" />
-        </button>
-      </div>
-      {friends ? (
-        <FriendListBody friends={friends} onUnfriended={isOwn ? remove : undefined} />
+      <DialogHeader title="Friends" titleId={titleId} closeLabel="Close friends" onClose={onClose} />
+      {data ? (
+        <FriendListBody friends={data.friends} onUnfriended={isOwn ? remove : undefined} />
       ) : (
         <p className="px-4 py-6 text-center text-ink-soft">{failed ? "Couldn't load the friends list." : "Loading friends..."}</p>
       )}

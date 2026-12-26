@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { authFetch } from "@/lib/authFetch";
+import ErrorNote from "@/components/shared/ErrorNote";
+import PrimaryButton from "@/components/shared/PrimaryButton";
 
 /** Longest note, counted after trimming. The server and the database enforce the same limit. */
 const NOTE_MAX = 500;
@@ -26,7 +28,6 @@ function NoteForm({ mealId, currentNote, onSaved, onCancel }: NoteFormProps) {
   const [serverError, setServerError] = useState<string | null>(null);
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const id = useId(); // several cards can have their box open at once, so the ids must differ
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
   const note = text.trim();
   const tooLong = note.length > NOTE_MAX;
 
@@ -42,7 +43,7 @@ function NoteForm({ mealId, currentNote, onSaved, onCancel }: NoteFormProps) {
     setBusy(true);
     setServerError(null);
     try {
-      const res = await authFetch(`${frontEndUrl}/api/ratings/${mealId}/note`, {
+      const res = await authFetch(`/api/ratings/${mealId}/note`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ note }),
@@ -85,20 +86,16 @@ function NoteForm({ mealId, currentNote, onSaved, onCancel }: NoteFormProps) {
         </div>
       </div>
       {serverError && (
-        <p role="alert" className="rounded-md border border-red-200 bg-red-100 p-2 text-sm text-red-700">
+        <ErrorNote>
           {serverError}
-        </p>
+        </ErrorNote>
       )}
       <div className="flex flex-wrap gap-3">
-        <button
-          type="submit"
+        <PrimaryButton
           disabled={busy || tooLong || note === (currentNote ?? "")}
-          className="min-h-11 cursor-pointer rounded-md bg-brick px-5 font-medium text-cream transition-colors duration-300
-                     hover:bg-brick-dark disabled:cursor-not-allowed disabled:opacity-60
-                     focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brick"
         >
           Save note
-        </button>
+        </PrimaryButton>
         <button
           type="button"
           onClick={onCancel}

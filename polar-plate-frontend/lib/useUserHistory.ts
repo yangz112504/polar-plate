@@ -30,14 +30,13 @@ export function useUserHistory(userId: string): UserHistory {
   const [status, setStatus] = useState<UserHistory["status"]>("loading");
   // Which request to make. `attempt` only exists to run the same page again after a failure.
   const [request, setRequest] = useState({ page: 0, attempt: 0 });
-  const frontEndUrl = process.env.NEXT_PUBLIC_FRONTEND_URL;
 
   useEffect(() => {
     let cancelled = false;
     async function load() {
       setStatus("loading");
       try {
-        const res = await authFetch(`${frontEndUrl}/api/users/${userId}/history?limit=${PAGE_SIZE}&offset=${request.page * PAGE_SIZE}`);
+        const res = await authFetch(`/api/users/${userId}/history?limit=${PAGE_SIZE}&offset=${request.page * PAGE_SIZE}`);
         // 404 = not a friend, or no such user. 400 = the id in the address isn't a valid one.
         if (res.status === 404 || res.status === 400) {
           if (!cancelled) setStatus("failed");
@@ -60,7 +59,7 @@ export function useUserHistory(userId: string): UserHistory {
     return () => {
       cancelled = true;
     };
-  }, [userId, request, frontEndUrl]);
+  }, [userId, request]);
 
   return {
     entries,
