@@ -8,6 +8,7 @@ import { PASSWORD_MESSAGE, passwordRule, USERNAME_MESSAGE, usernameRule } from "
 import type { UserRepository } from "../users/userRepository";
 import { UserAlreadyExistsError } from "../users/userRepository";
 import type { AuthedRequest } from "./authMiddleware";
+import { createLoginLimiters } from "./loginLimiter";
 
 const nonEmpty = z.string().min(1);
 const registerBody = z.object({ username: nonEmpty, email: nonEmpty, password: nonEmpty });
@@ -90,7 +91,7 @@ export function createUserRoutes(deps: { auth: AuthService; users: UserRepositor
   });
 
   // Login by username or email.
-  router.post("/api/sessions", async (req, res) => {
+  router.post("/api/sessions", ...createLoginLimiters(), async (req, res) => {
     const body = loginBody.safeParse(req.body);
     if (!body.success) {
       res.status(400).json({ message: "Username or email and password required" });

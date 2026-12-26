@@ -81,3 +81,53 @@ describe("a 403 for an outdated token", () => {
     expect(localStorage.getItem("authToken")).toBe("new");
   });
 });
+
+// SystemDesign.md #60: the server renews a login by sending a new token along with a normal answer.
+describe("authFetch: renewed login", () => {
+  /** A token the browser can read (its signature is never checked there). `n` makes tokens of one user differ. */
+  const tokenOf = (userId: string, n: number) => `x.${btoa(JSON.stringify({ userId, n }))}.x`;
+  const current = tokenOf("ann", 1);
+  const renewed = tokenOf("ann", 2);
+  beforeEach(() => localStorage.setItem("authToken", current));
+
+  /** Mocks one good response that carries a new token; `meanwhile` runs while the request is on its way. */
+  function mockRenewal(meanwhile: () => void = () => {}, token = renewed) {
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      meanwhile();
+      return new Response("{}", { status: 200, headers: { "X-Renewed-Token": token } });
+    }));
+  }
+
+  it("saves the new token", async () => {
+    mockRenewal();
+    await authFetch("/x");
+    expect(localStorage.getItem("authToken")).toBe(renewed);
+  });
+
+  it.each([
+    ["another user's token", tokenOf("bob", 1)],
+    ["something that isn't a token", "garbage"],
+  ])("never saves %s", async (_label, token) => {
+    mockRenewal(undefined, token);
+    await authFetch("/x");
+    expect(localStorage.getItem("authToken")).toBe(current);
+  });
+
+  it("never uses the browser's cache, which could hold the answer to someone who was logged in before", async () => {
+    const fn = mockFetch(200);
+    await authFetch("/x", { cache: "force-cache" });
+    expect(fn.mock.calls[0][1]).toMatchObject({ cache: "no-store" });
+  });
+
+  it("doesn't log someone back in who logged out meanwhile", async () => {
+    mockRenewal(() => localStorage.removeItem("authToken"));
+    await authFetch("/x");
+    expect(localStorage.getItem("authToken")).toBeNull();
+  });
+
+  it("doesn't replace a newer token, e.g. after a password change", async () => {
+    mockRenewal(() => localStorage.setItem("authToken", "newer"));
+    await authFetch("/x");
+    expect(localStorage.getItem("authToken")).toBe("newer");
+  });
+});

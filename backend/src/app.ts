@@ -12,7 +12,7 @@ import { createMenuRoutes } from "./menus/menuRoutes";
 import { createNotificationRepository } from "./notifications/notificationRepository";
 import { createRatingCommentRepository } from "./ratings/ratingCommentRepository";
 import { createRatingRepository } from "./ratings/ratingRepository";
-import { createRequireAuth } from "./routes/authMiddleware";
+import { createRequireAuth, RENEWED_TOKEN_HEADER } from "./routes/authMiddleware";
 import { createCommentRoutes } from "./routes/commentRoutes";
 import { createFriendRoutes } from "./routes/friendRoutes";
 import { createHistoryRoutes } from "./routes/historyRoutes";
@@ -60,7 +60,8 @@ export function createApp(deps: AppDeps): Express {
   app.use(express.json());
   app.use(express.urlencoded({ extended: true }));
   app.use(helmet());
-  app.use(cors());
+  // Browsers hide unusual headers from a site on another address unless they are listed here.
+  app.use(cors({ exposedHeaders: [RENEWED_TOKEN_HEADER] }));
 
   if (deps.menuService) app.use(createMenuRoutes({ menuService: deps.menuService, now }));
 
