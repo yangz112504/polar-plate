@@ -111,6 +111,13 @@ describe("DashboardStats", () => {
     expect(isBefore(chart, today)).toBe(true);
   });
 
+  it("offers the meal data export, starting on the week before the server's current one (Step 20)", async () => {
+    mockApi();
+    render(<DashboardStats />);
+    expect(await screen.findByRole("button", { name: "Export meal data" })).toBeInTheDocument();
+    expect(screen.getByText("Mon, Nov 2 to Sun, Nov 8")).toBeInTheDocument();
+  });
+
   describe("weekly receipts", () => {
     it("Best average: the meal, its day, the ratings count and the average", async () => {
       mockApi();

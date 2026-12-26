@@ -17,3 +17,13 @@ const MENTION = /(?<![A-Za-z0-9_-])@([A-Za-z0-9_-]{3,20})(?![A-Za-z0-9_-])/g;
 export function parseMentions(text: string): string[] {
   return [...new Set([...text.matchAll(MENTION)].map((match) => match[1]))];
 }
+
+/**
+ * Replaces every @tag in a comment, so a text that leaves the app doesn't name anyone. A name typed without
+ * the @ can't be recognized and stays.
+ * @param text The comment body.
+ * @returns The text with each tag turned into "@student".
+ */
+export function hideMentions(text: string): string {
+  return text.replace(MENTION, "@student");
+}

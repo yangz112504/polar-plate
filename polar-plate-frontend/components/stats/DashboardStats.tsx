@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { authFetch } from "@/lib/authFetch";
 import { formatLongDate } from "@/lib/menuHeader";
 import { parseStats, type DashboardStatsData } from "@/lib/parseStats";
+import ExportMeals from "./ExportMeals";
 import { ratingsLabel } from "./format";
 import RatingsPerDayChart from "./RatingsPerDayChart";
 import { PAPER_CARD } from "./styles";
@@ -16,7 +17,8 @@ const MIN_VOTES = 3;
  * The "Campus stats" tab of the dashboard: everyone's ratings, both halls. Top to bottom:
  * - this week (Monday-Sunday) as three receipts: best and lowest average (3+ ratings) and most rated;
  * - "Ratings per day": a bar chart of each hall's ratings for each day of the week;
- * - "Today": a table with one row per hall and one column per meal (average and vote count).
+ * - "Today": a table with one row per hall and one column per meal (average and vote count);
+ * - "Export": download one week's meals as a spreadsheet.
  * Fetches GET /api/stats/dashboard once when it mounts. The dashboard unmounts it when you switch back
  * to Menu, so every visit to the tab shows fresh numbers (including a rating you just submitted).
  * Shows "Couldn't load stats." if the request fails or the response has the wrong shape.
@@ -111,6 +113,8 @@ function DashboardStats() {
               </tbody>
             </table>
           </div>
+
+          <ExportMeals currentWeek={stats.weekStart} />
         </>
       )}
     </div>
